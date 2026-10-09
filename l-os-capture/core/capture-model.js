@@ -74,23 +74,6 @@ function parseTaskLines(content) {
     .filter(Boolean);
 }
 
-/**
- * 整理任务行：未勾选行删除残留 done 标记；返回新文本与改动条数。
- */
-function normalizeTaskLines(content) {
-  let changed = 0;
-  const lines = String(content || "").split("\n").map(raw => {
-    const match = raw.replace(/\r$/, '').match(TASK_RE);
-    if (!match) return raw;
-    const done = match[2].toLowerCase() === "x";
-    if (done) return raw;
-    if (!DONE_RE.test(raw)) return raw;
-    changed += 1;
-    return raw.replace(/\s*<!--\s*done:\d{4}-\d{2}-\d{2}\s*-->/g, "");
-  });
-  return { content: lines.join("\n"), changed };
-}
-
 function taskStats(content, dateKey = day()) {
   const tasks = parseTaskLines(content);
   return {
@@ -99,29 +82,6 @@ function taskStats(content, dateKey = day()) {
     doneUnknownDate: tasks.filter(task => task.done && !task.doneDate).length,
     total: tasks.length,
   };
-}
-
-/**
- * 勾选任务：按原始行匹配（优先 index），避免行号漂移；重复调用幂等。
- */
-function markTaskDone(content, task, dateKey = day()) {
-  const lines = String(content || "").split("\n");
-  let index = Number.isInteger(task?.index) && lines[task.index] === task.raw ? task.index : lines.indexOf(task?.raw);
-  if (index < 0) throw new Error("任务已被修改，请刷新后重试。");
-
-  let line = lines[index];
-  line = line.replace(/^(\s*)- \[[ xX]\]/, "$1- [x]");
-  if (!DONE_RE.test(line)) line += ` <!-- done:${dateKey} -->`;
-  lines[index] = line;
-  return lines.join("\n");
-}
-
-function removeTaskLine(content, task) {
-  const lines = String(content || "").split("\n");
-  const index = Number.isInteger(task?.index) && lines[task.index] === task.raw ? task.index : lines.indexOf(task?.raw);
-  if (index < 0) throw new Error("任务已被修改，请刷新后重试。");
-  lines.splice(index, 1);
-  return lines.join("\n");
 }
 
 function projectTemplate(name) {
@@ -166,4 +126,4 @@ function renameProjectContent(content, name) {
   return lines.join(eol);
 }
 
-module.exports = {clean, day, timeLabel, sanitizeProjectName, taskLine, inboxEntry, parseTaskLines, normalizeTaskLines, taskStats, markTaskDone, removeTaskLine, projectTemplate, renameProjectContent};
+module.exports = {clean, day, timeLabel, sanitizeProjectName, taskLine, inboxEntry, parseTaskLines, taskStats, projectTemplate, renameProjectContent};

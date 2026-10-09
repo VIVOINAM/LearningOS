@@ -146,6 +146,40 @@ function sectionFigures(doc, active) {
   return [];
 }
 
+/**
+ * 卡片版的 sectionFigures：图和代码块一起算，按行号排。编程课一节常常一张图都没有，要对照的是代码。
+ * 自己没有，先看同组的兄弟节——「8.1 回代 · 差在哪」读的是「8.1 回代 · 教学版」「· 最优版」的代码——再往上找。
+ */
+const GROUP = /^(.+?)\s+·\s+\S/;
+function ownItems(doc, i) {
+  const h = doc.headings[i];
+  return [...doc.figures.filter((f) => f.section === h).map(figureItem), ...(doc.codes || []).filter((c) => c.section === h).map(codeItem)]
+    .sort((a, b) => a.line - b.line);
+}
+function groupItems(doc, i) {
+  const h = doc.headings[i], key = GROUP.exec(h.heading)?.[1];
+  if (!key) return [];
+  const same = (j) => doc.headings[j].level === h.level && GROUP.exec(doc.headings[j].heading)?.[1] === key;
+  let from = i, to = i;
+  while (from > 0 && doc.headings[from - 1].level >= h.level) from--;
+  while (to + 1 < doc.headings.length && doc.headings[to + 1].level >= h.level) to++;
+  const out = [];
+  for (let j = from; j <= to; j++) if (j !== i && same(j)) out.push(...ownItems(doc, j));
+  return out;
+}
+function sectionItems(doc, active) {
+  if (!doc) return [];
+  if (!doc.headings.length || active < 0) {
+    return [...doc.figures.filter((f) => !f.section).map(figureItem), ...(doc.codes || []).filter((c) => !c.section).map(codeItem)].sort((a, b) => a.line - b.line);
+  }
+  for (const i of chainOf(doc.headings, active)) {
+    const own = ownItems(doc, i);
+    if (own.length) return own;
+    if (i === active) { const group = groupItems(doc, i); if (group.length) return group; }
+  }
+  return [];
+}
+
 /** 一节有几张图时默认看哪张：已经滚过屏幕顶上的最后一张（正在读它下面的推导），都还没滚到就第一张。 */
 function pickFigure(figures, topLine) {
   if (!figures?.length) return -1;
@@ -237,7 +271,15 @@ function scan(text) {
     if (prev?.type === "para" && LEAD_BEFORE.test(prev.text) && !CAPTION.test(prev.text)) figure.lead = prev.text;
     else if (blocks[after]?.type === "para" && LEAD_AFTER.test(blocks[after].text)) figure.lead = blocks[after].text;
   }
-  return { headings, figures, blocks, lines: lines.length };
+  // 代码块（$$ 不算）：编程课的「题图」是代码。引导语是紧挨在它前面的那段（「来源……下面是注释版」「**官方写法**：……」）。
+  const codes = [];
+  blocks.forEach((b, k) => {
+    if (b.type !== "code") return;
+    const section = headings.filter((h) => h.line < b.start).at(-1) || null;
+    const prev = blocks[k - 1];
+    codes.push({ line: b.start, markdown: b.text, section, lead: prev?.type === "para" ? prev.text : "" });
+  });
+  return { headings, figures, codes, blocks, lines: lines.length };
 }
 
 // ---- 本题卡 -----------------------------------------------------------------
@@ -267,6 +309,14 @@ function isProblem(doc, i) {
 const BOLD_LABEL = /^\*\*[^*]+\*\*/;
 
 const figureItem = (f) => ({ kind: "figure", line: f.line, markdown: f.markdown, alt: f.alt, caption: f.caption, lead: f.lead });
+const codeItem = (c) => ({ kind: "code", line: c.line, markdown: c.markdown, lead: c.lead });
+
+/** 卡片标题。编程课一节没有图、只有代码，叫「本节题图」不对。 */
+function cardTitle(card) {
+  if (card.kind === "problem") return "本题";
+  const figure = card.items.some((item) => item.kind === "figure"), code = card.items.some((item) => item.kind === "code");
+  return figure && code ? "本节图与代码" : code ? "本节代码" : "本节题图";
+}
 
 /**
  * 一道题的题面：从标题往下，取图、图注和题面段，碰到解答（公式、表格、别的加粗小标题、普通段落）就停。
@@ -300,8 +350,13 @@ function problemCard(doc, i) {
     if (b.type === "list" && last?.kind === "text" && /[：:]\s*$/.test(last.markdown)) { items.push({ kind: "text", line: b.start, markdown: b.text }); continue; }
     break;
   }
-  const own = doc.figures.filter((f) => f.line > h.line && f.line < end);
-  for (const f of own) if (!used.has(f.line)) items.push(figureItem(f));
+  // 题面之后：这道题（含小节）里的图和代码，按行号排。代码的引导语若就是题面，不再重复。
+  const stems = new Set(items.filter((item) => item.kind === "text").map((item) => item.markdown));
+  const rest = [
+    ...doc.figures.filter((f) => f.line > h.line && f.line < end && !used.has(f.line)).map(figureItem),
+    ...(doc.codes || []).filter((c) => c.line > h.line && c.line < end).map((c) => ({ ...codeItem(c), lead: stems.has(c.lead) ? "" : c.lead })),
+  ].sort((a, b) => a.line - b.line);
+  items.push(...rest);
   const text = (doc.blocks || []).filter((b) => b.start > h.line && b.start < end).map((b) => b.text).join("\n");
   // 借来的图不带引导语：那段话讲的是别的题。
   items.unshift(...borrowedFigures(doc, i, text).map((f) => ({ ...figureItem(f), lead: "" })));
@@ -340,24 +395,28 @@ function finish(card) {
 }
 function itemMarkdown(item) {
   if (item.kind === "text") return item.markdown;
+  if (item.kind === "code") return [item.lead, item.markdown].filter(Boolean).join("\n\n");
   return [item.markdown, item.caption, item.lead].filter(Boolean).join("\n\n");
 }
 
 /**
  * 题图卡显示什么：读到的地方在一道题里（它自己或某一级上级是题目）就是这道题的本题卡；
- * 否则是这一节的图（sectionFigures），每张图带着图注和引导语。current 是该高亮的那一项。
+ * 否则是这一节的图和代码（sectionItems），每张图带着图注和引导语，每段代码带着引导它的那段话。
+ * current 是该高亮的那一项。
  */
 function card(doc, active, topLine) {
   if (!doc) return null;
   let result = null;
   for (const i of chainOf(doc.headings, active)) if (isProblem(doc, i)) { result = problemCard(doc, i); if (result) break; }
   if (!result) {
-    const figures = sectionFigures(doc, active);
-    if (!figures.length) return null;
-    const index = figures[0].section ? doc.headings.indexOf(figures[0].section) : -1;
-    result = finish({ kind: "section", index, heading: figures[0].section?.heading || "", line: figures[0].line, items: figures.map(figureItem) });
+    const items = sectionItems(doc, active);
+    if (!items.length) return null;
+    const first = doc.headings.filter((h) => h.line < items[0].line).at(-1);
+    const index = first ? doc.headings.indexOf(first) : -1;
+    result = finish({ kind: "section", index, heading: first?.heading || "", line: items[0].line, items });
   }
-  const figures = result.items.map((item, k) => ({ line: item.kind === "figure" ? item.line : Infinity, k })).filter((f) => f.line !== Infinity);
+  // 图和代码都可以是「当前那一项」；题面段不算。
+  const figures = result.items.map((item, k) => ({ line: item.kind === "text" ? Infinity : item.line, k })).filter((f) => f.line !== Infinity);
   const pick = pickFigure(figures, topLine);
   result.current = pick < 0 ? -1 : figures[pick].k;
   if (result.kind === "section" && result.current >= 0) result.line = result.items[result.current].line;
@@ -404,8 +463,20 @@ function outlineRows(headings, folded = new Set()) {
   return { rows, title };
 }
 
+/**
+ * 讲解分色（cssclasses 带 note-marks 的笔记）：一处加粗是「标签」还是「术语」。
+ * 段首或列表项开头、后面跟冒号或什么都不跟的，是「题目：」「刚性连接：3」这类标签，保持黑色；
+ * 夹在句子里的，或段首但紧跟「（labile）」这类原文的，是术语，上色。
+ * lead：加粗前面没有文字；inItem：在列表项开头；after：加粗后面紧跟的文字。
+ */
+function strongRole({ lead, inItem, text, after }) {
+  if (!lead) return "term";
+  const next = String(after || "").trimStart();
+  return inItem || !next || /^[：:，,。.]/.test(next) || /[。：:]$/.test(String(text || "").trim()) ? "label" : "term";
+}
+
 module.exports = {
   eligible, railWidth, pinValue, blockAt, imageIn, scan, activeIndex, outlineRows,
-  pageOf, chainOf, foldedSet, sectionFigures, pickFigure, layoutMode, navWidth, figWidth,
-  isProblem, problemCard, card, problemAt, itemMarkdown,
+  pageOf, chainOf, foldedSet, sectionFigures, sectionItems, cardTitle, pickFigure, layoutMode, navWidth, figWidth,
+  isProblem, problemCard, card, problemAt, itemMarkdown, strongRole,
 };

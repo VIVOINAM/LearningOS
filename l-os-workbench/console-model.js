@@ -275,36 +275,6 @@ function knowledgeSnapshot(files = [], now = Date.now()) {
   };
 }
 
-function taskTitle(value) {
-  return String(value || "").replace(/(?:📅\s*|due::\s*)\d{4}-\d{2}-\d{2}/g, "").trim();
-}
-
-function projectTitleForTask(task = {}) {
-  const reference = task.project || (/^02 项目\//.test(String(task.path || "")) ? task.path : "");
-  const basename = String(reference).replace(/\\/g, "/").split("/").filter(Boolean).pop() || "";
-  return basename.replace(/\.md$/i, "").trim();
-}
-
-/**
- * 任务行的标题与归属。
- *
- * 标题永远是任务本身，项目名降为行尾的一个 chip。
- * 5.1.1 到 6.0 之间是反过来的——项目名当主标题、任务降为 11px 的灰色副标题，
- * 于是同一个项目下连着五行都写着「本周学习计划」，真正区分它们的信息
- * 反而最小。列表的作用是让人一眼挑出要做的那条：
- * 项目归属是筛选用的，不是识别用的。
- */
-function taskPresentation(task = {}, { showProject = true } = {}) {
-  const childTitle = taskTitle(task.text);
-  const projectTitle = projectTitleForTask(task);
-  return {
-    title: childTitle,
-    project: showProject ? projectTitle : "",
-    projectTitle,
-    childTitle,
-  };
-}
-
 /**
  * 课程紧迫度。考试越近越急，最近越没碰过越急。
  *
@@ -366,60 +336,4 @@ function rankTodayTasks({ tasks = [], courses = {}, courseOf = (task) => task.co
   // 分数相同时保持原顺序，免得每次刷新列表都在手底下重排。
   return scored.sort((a, b) => b.score - a.score || a.index - b.index).map((item) => item.task);
 }
-/**
- * 给一个还没估过的任务推荐番茄数。
- *
- * 不强制填写——强制只会被绕开，结果就是 6.1 之前那样：字段存在、budget.js
- * 会算超时，但填充率是 0%，于是每一行都挂着「未估算」。改成开工时问一次，
- * 并且先给一个从你自己历史里算出来的默认值，你按一下确认就行。
- *
- * 同项目的样本够多（≥3）就用同项目的，否则用全部；都没有就给 2。
- * 用中位数不用平均数：偶尔一个「估 20 个番茄」的大任务不该把默认值拽走。
- */
-function estimateSuggestion({ tasks = [], task = {} } = {}) {
-  const pick = (list) => list
-    .filter((item) => item !== task)
-    .map((item) => Number(item.estimated_pomodoros))
-    .filter((n) => Number.isFinite(n) && n > 0);
-  const key = task.project || "";
-  const siblings = pick(tasks.filter((item) => (item.project || "") === key));
-  const sample = siblings.length >= 3 ? siblings : pick(tasks);
-  if (!sample.length) return 2;
-  const sorted = [...sample].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-  return clamp(Math.round(median), 1, 8);
-}
-
-/**
- * 估得准不准。闭环 B 的另一半：光问不反馈，估算就只是个多余的字段。
- *
- * 只统计「估过且已完成」的任务——没估过的进来会把比值拉成假的乐观。
- * 一条都没有就返回 null，调用方据此不显示，而不是显示一个 0/0。
- */
-function estimateAccuracy(tasks = []) {
-  const counted = tasks
-    .map((task) => ({
-      estimated: Math.max(0, Number(task.estimated_pomodoros) || 0),
-      actual: Math.max(0, Number(task.completedPomodoros) || 0),
-    }))
-    .filter((item) => item.estimated > 0);
-  if (!counted.length) return null;
-  const estimated = counted.reduce((n, item) => n + item.estimated, 0);
-  const actual = counted.reduce((n, item) => n + item.actual, 0);
-  return {
-    tasks: counted.length,
-    estimated,
-    actual,
-    // 正数是超出，负数是提前收工；估了 0 个的任务已经被滤掉，不会除零。
-    ratio: Math.round((actual / estimated) * 100) / 100,
-  };
-}
-
-/** 这个任务之前有没有真的做过——做过就不再问估算，问也晚了。 */
-function hasWorked(sessions = [], taskId = "") {
-  if (!taskId) return false;
-  return sessions.some((s) => s.taskId === taskId || s.slices?.some((x) => x.taskId === taskId));
-}
-
-module.exports = {dayKey, clamp, focusSnapshot, studySnapshot, heatmapData, courseSnapshot, knowledgeSnapshot, taskPresentation, rankTodayTasks, courseUrgency, estimateSuggestion, estimateAccuracy, hasWorked};
+module.exports = {dayKey, clamp, focusSnapshot, studySnapshot, heatmapData, courseSnapshot, knowledgeSnapshot, rankTodayTasks, courseUrgency};

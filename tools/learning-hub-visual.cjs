@@ -151,51 +151,18 @@ module.exports=async function hubChecks(page,out){
   assert.ok(await page.getByRole('button',{name:'导图',exact:true}).isDisabled());
   assert.equal(await page.getByRole('button',{name:'连接知识点',exact:true}).count(),0);
 
-  // ---- 学习进展：按课程汇总证据，旧笔记仍可直接打开，不再占用右侧阅读框 ----
-  await page.evaluate(async()=>{
-    await hubStore.saveOutcome(v.plugin,{title:'合力与合力矩，必须一起保留',course:'057274',cue:'把力搬到另一个点，少了什么？',concepts:['c-force-translation'],body:'移动力的作用点时，需要补上力偶。'});
-    await v.showOutcomes('057274');
-  });
-  assert.equal(await page.locator('.os-progress-course').count(),1);
-  assert.equal(await page.locator('.os-memory-detail').count(),0);
-  assert.equal(await page.locator('.os-nav-button').filter({hasText:'学习进展'}).count(),1);
-  assert.match(await page.locator('.os-progress-course').innerText(),/待补强/);
-  assert.equal(await page.locator('.os-progress-course').getByRole('button',{name:'力的平移：力 + 力偶',exact:true}).count(),1);
-  await page.locator('.os-progress-course').getByRole('button',{name:'力的平移：力 + 力偶',exact:true}).click();
-  assert.equal(await page.locator('.os-concept-node.is-active').getAttribute('data-key'),'c-force-translation');
-  await page.evaluate(()=>v.showOutcomes('057274'));
-  assert.equal(await page.locator('.os-progress-note').count(),1,'精简笔记直接可见');
-  await page.evaluate(()=>{window.progressOldOpen=v.plugin.open;v.plugin.open=async path=>window.progressOpened=path;});
-  await page.getByRole('button',{name:'合力与合力矩，必须一起保留',exact:true}).click();
-  assert.match(await page.evaluate(()=>progressOpened),/学习成果/);
-  await page.evaluate(async()=>{const path=progressOpened;progressOpened='';await v.showOutcomes('',path);v.plugin.open=progressOldOpen;});
-  assert.match(await page.evaluate(()=>progressOpened),/学习成果/,'旧概念和回顾链接仍打开笔记');
-  await page.evaluate(async()=>{hubQueue.push({key:progressOpened,path:progressOpened,due:0});await v.refresh(true);});
-  await page.getByRole('button',{name:'回顾 1 项',exact:true}).click();
-  assert.equal(await page.evaluate(()=>hubReview),await page.evaluate(()=>progressOpened));
-  await page.getByRole('button',{name:'课堂笔记',exact:true}).click();
-  assert.equal(await page.evaluate(()=>v.summaryState.course),'057274');
-  await page.evaluate(()=>v.showOutcomes());
-  await page.getByLabel('学习进展课程',{exact:true}).selectOption('060112');
-  assert.equal(await page.locator('.os-progress-course').count(),1);
-  assert.match(await page.locator('.os-progress-course').innerText(),/掌握情况待自测验证/);
+  // 学习进展（7.5.6 重做）另有 progress-visual.cjs，接在今日页之后跑。
   // ---- 四种宽度 × 深浅色：两种模式都不横向溢出 ----
   for(const theme of ['light','dark'])for(const width of [1440,760,420,320]){
     await page.setViewportSize({width,height:900});await page.evaluate(t=>document.body.className=t==='dark'?'theme-dark':'',theme);
-    for(const module of ['mind','list','outcomes']){
-      await page.evaluate(async module=>{if(module==='outcomes')return v.showOutcomes('057274');v.plugin.data.knowledgeView.mode['057274']=module;await v.showMap('057274','c-couple');},module);
-      const dims=await page.locator(module==='outcomes'?'.os-outcome-body':'.os-map-body').evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth}));
+    for(const module of ['mind','list']){
+      await page.evaluate(async module=>{v.plugin.data.knowledgeView.mode['057274']=module;await v.showMap('057274','c-couple');},module);
+      const dims=await page.locator('.os-map-body').evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth}));
       assert.ok(dims.scroll<=dims.width+1,JSON.stringify({theme,width,module,dims}));
       if(width===1440||width===420){await page.waitForTimeout(module==='mind'?400:0);await page.screenshot({path:path.join(out,`${module}-${theme}-${width}.png`)});}
     }
   }
   await page.setViewportSize({width:1440,height:900});await page.evaluate(()=>document.body.className='');
-  assert.equal(await page.evaluate(()=>hubFiles.filter(f=>f.fm?.type==='learning-outcome').length),1);
-  await page.evaluate(()=>v.showOutcomes('060112'));
-  assert.equal(await page.locator('.os-memory-card').count(),0);
-  await page.evaluate(()=>v.showOutcomes('057274'));
-  const progressRows=await legibility.measure(page,{anchors:[['课程','.os-progress-course h3','课程卡'],['笔记标题','.os-progress-note-copy strong','笔记卡'],['笔记提示','.os-progress-note-cue','笔记卡'],['入口','.os-progress-actions .os-button','课程卡']],minAnchors:4});
-  assert.deepEqual(legibility.report(progressRows).bad,[],'学习进展文字与入口对比度达标');
 
   // ---- 可读性闸门：四档节点都在场，摆到八种最坏背景上量 ----
   await page.evaluate(async()=>{

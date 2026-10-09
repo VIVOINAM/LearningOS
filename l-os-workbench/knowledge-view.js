@@ -4,7 +4,7 @@ const {Notice}=require('obsidian');
 const {renderMarkdown,markdownOwner}=require('../l-os-study/core/markdown-render');
 const {noteBody}=require('./summary-notes');
 const {TYPES,knowledgeEntries,filterKnowledge}=require('./knowledge-model');
-const {DetailModal}=require('./detail-modal');
+const {openInActions}=require('./task-view');
 
 function renderKnowledge(view) {
   const p=view.plugin,app=p.app,generation=view.generation;
@@ -60,7 +60,7 @@ function renderKnowledge(view) {
     });review.disabled=!recall;
     if(entry.review)action(actions,'移出复习',async()=>{await recall.remove(entry.key);await view.refresh(true);});
     if(!entry.cardId){
-      action(actions,'编辑笔记',async()=>{const f=app.vault.getAbstractFileByPath(entry.path);if(!f)throw Error('笔记已移动或删除');await app.workspace.getLeaf('tab').openFile(f,{state:{mode:'source'}});});
+      action(actions,'编辑笔记',async()=>{const f=app.vault.getAbstractFileByPath(entry.path);if(!f)throw Error('笔记已移动或删除');const leaf=app.workspace.getLeaf('tab');p.readingRail?.keepEditing(leaf,f.path);await leaf.openFile(f,{state:{mode:'source'}});});
       if(entry.type==='note'&&capture?.updateNote){
         action(actions,entry.status==='done'?'置为待办':'标记完成',async()=>{await capture.updateNote(entry.file,entry.status==='done'?'reopen':'done');await view.refresh(true);});
         action(actions,'删除笔记',async()=>{await capture.updateNote(entry.file,'delete');state.key='';await view.refresh(true);});
@@ -69,7 +69,7 @@ function renderKnowledge(view) {
     const related=el(detail,'div','os-knowledge-connections');
     if(entry.tasks.length){
       el(related,'h3','','关联行动');
-      for(const task of entry.tasks){const row=el(related,'div','os-knowledge-task');el(row,'span','',`${task.done?'已完成':'待完成'} · ${task.text || task.title}`);action(row,'查看任务',()=>new DetailModal(view,task).open());}
+      for(const task of entry.tasks){const row=el(related,'div','os-knowledge-task');el(row,'span','',`${task.done?'已完成':'待完成'} · ${task.text || task.title}`);action(row,'查看任务',()=>openInActions(view,task));}
     }else if(entry.type==='class')el(related,'p','os-muted','没有关联的总结任务。');
     const cs=courses.filter(c=>entry.courseIds.includes(String(c.id)));
     if(cs.length||entry.books.length){el(related,'h3','','课程与教材');for(const c of cs)action(related,c.title+' · 课程主页',()=>p.openCourse(c));for(const path of entry.books)action(related,path.split('/').pop(),()=>p.open(path));}

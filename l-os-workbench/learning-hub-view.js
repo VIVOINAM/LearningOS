@@ -3,7 +3,7 @@ const {Modal,Notice}=require('obsidian');
 const {el,btn}=require('../shared/dom');
 const {renderMarkdown,markdownOwner}=require('../l-os-study/core/markdown-render');
 const {isSummaryNote,noteBody}=require('./summary-notes');
-const {LEVELS,topicsFromNote,buildMap,outcomeEntry,courseProgress}=require('./learning-hub-model');
+const {LEVELS,topicsFromNote,buildMap,outcomeEntry}=require('./learning-hub-model');
 const Store=require('./learning-hub-store');
 const KStore=require('./knowledge-store');
 const G=require('./knowledge-graph');
@@ -195,81 +195,4 @@ function renderLegacyCourse(view,{panel,course,nodes,outcomes}){
   tree.querySelector('.os-concept-node.is-active')?.scrollIntoView?.({block:'nearest'});
 }
 
-async function renderOutcomes(view){
-  const p=view.plugin,generation=view.generation,state=view.outcomeState||={course:'',path:''};
-  const alive=()=>!view.closed&&view.generation===generation;
-  const panel=view.panel(view.content,'学习进展','','os-fill os-outcome-panel');panel.body.classList.add('os-outcome-body','os-progress-body');
-  el(panel.body,'p','os-muted','正在汇总学习记录…');
-  const {graphs,problems}=await KStore.loadGraphs(p,view.snapshot.files);
-  let records=[],error='';
-  try{records=(await KStore.readMastery(p)).records;}catch(e){error='掌握记录暂时读不出来，能力状态未显示。';}
-  if(!alive())return;
-  panel.body.replaceChildren();
-  if(error||problems.length)el(panel.body,'p','os-map-warning',error||'部分知识地图读取失败，对应课程暂不显示能力状态。');
-  const entries=outcomesOf(view),courses=[...(p.courseCatalog?.()||[])];
-  for(const g of graphs.values())if(!courses.some(c=>String(c.id)===String(g.course)))courses.push({id:String(g.course),title:g.title});
-  for(const f of view.snapshot.files.filter(isSummaryNote)){
-    const folder=f.path.split('/')[4],id=folder.split(' ')[0];
-    if(!courses.some(c=>String(c.id)===id))courses.push({id,title:folder.slice(id.length).trim()||id});
-  }
-  for(const e of entries)if(e.course&&!courses.some(c=>String(c.id)===e.course))courses.push({id:e.course,title:e.course});
-  const toolbar=el(panel.body,'div','os-outcome-toolbar');
-  const select=courseChoices(toolbar,courses,state.course,'学习进展课程',value=>{state.course=value;draw();});select.options[0].textContent='全部课程';
-  const overview=el(panel.body,'div','os-progress-overview');
-  const list=el(panel.body,'div','os-progress-list');
-  const inactive=el(panel.body,'details','os-progress-inactive');
-  function draw(){
-    list.replaceChildren();overview.replaceChildren();inactive.replaceChildren();inactive.hidden=true;
-    const shown=courses.filter(c=>!state.course||String(c.id)===state.course);
-    const relevant=entries.filter(e=>!state.course||e.course===state.course);
-    const heading=el(overview,'div');el(heading,'p','os-overline','学习进展');el(heading,'h2','','精简笔记');
-    el(heading,'p','os-muted','关键概念与解题方法，打开即可回看。');
-    const total=el(overview,'div','os-progress-total');el(total,'strong','',String(relevant.length));el(total,'span','','份笔记');
-    const hasContent=c=>{const id=String(c.id);return entries.some(e=>e.course===id)||classNotesOf(view,id).length||(graphs.get(id)?.chapters||[]).some(ch=>ch.status==='learned')||records.some(r=>String(r.course)===id);};
-    const active=shown.filter(hasContent),waiting=shown.filter(c=>!hasContent(c));
-    active.sort((a,b)=>Number(entries.some(e=>e.course===String(b.id)))-Number(entries.some(e=>e.course===String(a.id))));
-    if(!state.course&&waiting.length){inactive.hidden=false;el(inactive,'summary','',`尚未开始 · ${waiting.length} 门课`);const links=el(inactive,'div','os-progress-waiting');for(const c of waiting)action(links,c.title,()=>{state.course=String(c.id);select.value=state.course;draw();});}
-    view.pageStatusEl.textContent=`${shown.length} 门课 · 学到哪，会什么，接下来补什么`;
-    if(!shown.length){view.empty(list,'还没有课程记录','添加课程或课堂笔记后，这里会汇总学习进展。');return;}
-    for(const course of state.course?shown:active){
-      const id=String(course.id),graph=graphs.get(id),notes=classNotesOf(view,id),saved=entries.filter(e=>e.course===id);
-      const progress=courseProgress(graph||{course:id,concepts:[]},records);
-      const card=el(list,'section','os-progress-course');card.dataset.course=id;
-      const head=el(card,'header','os-progress-course-head');
-      el(head,'span','os-progress-monogram',course.title.slice(0,1)).setAttribute('aria-hidden','true');
-      const caption=el(head,'div');el(caption,'p','os-overline',id);el(caption,'h3','',course.title);
-      const learned=(graph?.chapters||[]).filter(c=>c.status==='learned');
-      el(card,'p','os-muted os-progress-position',learned.length?`已学至 · ${learned.at(-1).title}`:notes.length?`已整理 ${notes.length} 篇课堂笔记`:'还没有课堂笔记');
-      const notebook=el(card,'div','os-progress-notebook');
-      const noteHead=el(notebook,'div','os-progress-note-heading');el(noteHead,'strong','','精简笔记');el(noteHead,'span','os-muted',saved.length?`${saved.length} 份`:'待提炼');
-      const noteLink=(parent,e)=>{
-        const link=action(parent,'',()=>p.open(e.path),'os-progress-note');link.setAttribute('aria-label',e.title);
-        const copy=el(link,'span','os-progress-note-copy');el(copy,'strong','',e.title);
-        if(e.cue&&e.cue!==e.title)el(copy,'span','os-progress-note-cue',e.cue);
-        el(link,'span','os-progress-note-arrow','↗').setAttribute('aria-hidden','true');
-      };
-      for(const e of saved.slice(0,2))noteLink(notebook,e);
-      if(saved.length>2){const more=el(notebook,'details','os-progress-more');el(more,'summary','',`其余 ${saved.length-2} 份笔记`);for(const e of saved.slice(2))noteLink(more,e);}
-      if(!saved.length)el(notebook,'p','os-progress-note-empty',notes.length?'课堂笔记已整理，精简笔记待提炼。':'学习后，在这里留下关键方法。');
-      const line=(label,items)=>{
-        if(!items.length)return;
-        const row=el(card,'div','os-progress-row');el(row,'span','os-progress-label',label);
-        const links=el(row,'div','os-progress-concepts');
-        for(const c of items.slice(0,2))action(links,c.title,()=>view.showMap(id,c.id)).title=Mastery.basisLabel(c.record);
-        if(items.length>2)action(links,`另 ${items.length-2} 项`,()=>view.showMap(id));
-      };
-      line('自测 · 能应用',progress.applied);line('自测 · 已理解',progress.understood);
-      line('待补强',progress.review);line('自评 · 待验证',progress.self);
-      if(!progress.applied.length&&!progress.understood.length&&!progress.review.length&&!progress.self.length)el(card,'p','os-progress-empty',error?'掌握情况暂不可用':'○ 掌握情况待自测验证');
-      const paths=new Set([...notes.map(f=>f.path),...saved.map(e=>e.path)]);
-      const due=(view.snapshot.cards||[]).filter(c=>paths.has(c.path||c.key)&&c.due<=Date.now());
-      const actions=el(card,'div','os-progress-actions');
-      action(actions,'知识地图',()=>view.showMap(id));
-      action(actions,progress.review.length?'去自测补强':'周五自测',()=>{view.quizState={week:'',course:id,redo:null};return view.setTab('quiz');});
-      if(notes.length)action(actions,'课堂笔记',()=>{view.summaryState={query:'',course:id,date:'',path:'',mobileDetail:false};return view.setTab('summaries');});
-      if(due.length)action(actions,`回顾 ${due.length} 项`,()=>view.owner('l-os-recall')?.review(due[0].key));
-    }
-  }
-  draw();
-}
-module.exports={renderKnowledgeMap,renderOutcomes,MemoryNoteModal,knowledgeRevision};
+module.exports={renderKnowledgeMap,MemoryNoteModal,knowledgeRevision};

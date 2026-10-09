@@ -77,8 +77,9 @@ test('选项乱序是稳定的排列：同一题每次一样，不同题不同',
   const at=Array.from({length:40},(_,i)=>Q.shuffledOrder(4,`2026-W39/x/q${i}`).indexOf(0));
   assert.ok(new Set(at).size===4);
 });
-test('库里真实的题库全部通过校验（含出处与配图）',()=>{
+test('库里真实的题库全部通过校验（含出处与配图）',t=>{
   const VAULT=path.resolve(__dirname,'../../..'),read=rel=>{try{return fs.readFileSync(path.join(VAULT,rel),'utf8');}catch{return null;}};
+  if(!fs.existsSync(path.join(VAULT,G.GRAPH_DIR))) return t.skip('需要本地学习库知识图谱与题库');
   const gs=new Map();for(const f of fs.readdirSync(path.join(VAULT,G.GRAPH_DIR)))if(G.isGraphPath(`${G.GRAPH_DIR}/${f}`)){const g=JSON.parse(read(`${G.GRAPH_DIR}/${f}`));gs.set(g.course,g);}
   const dir=path.join(VAULT,Q.QUIZ_DIR),files=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>Q.isQuizPath(`${Q.QUIZ_DIR}/${f}`)):[];
   const deep={exists:(p,h)=>{const t=read(p);return t!=null&&G.sectionsOf(t).has(h);},image:()=>true};

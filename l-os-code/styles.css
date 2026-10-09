@@ -3,14 +3,17 @@
  * 颜色全部跟着 Obsidian 当前主题走（--color-* / --text-*），不自带色值。
  * 主题原色直接当字色太浅：默认浅色主题的绿在白底上只有 2.5:1，深色主题的蓝在它自己的底上 4.2:1。
  * 所以每个着色都和正文色混一次——往正文色靠，在浅、深两套下都只会更远离底色：
- * 浅色下 绿 5.8、紫 7.3、橙 5.4、蓝 8.7；深色下蓝 6.5，其余更高。注释用次要文字色而不是 faint（浅色下 faint 只有 2.3）。
+ * 浅色下 绿 6、紫 7.3、橙 5.4、蓝 7；深色下蓝 6.5，其余更高。
+ * 配色按 MATLAB 编辑器的习惯：注释绿、关键字蓝、字符串紫，定义的函数名用正文色加粗。
+ * 注释不用灰：课程代码的中文注释就是讲解正文，灰字（muted 约 6:1、faint 只有 2.3）读久了累眼睛；也不用斜体，中文斜体是硬拉歪的。
  */
 
 .cc-view {
-  --cc-kw: color-mix(in srgb, var(--color-purple) 60%, var(--text-normal));
-  --cc-str: color-mix(in srgb, var(--color-green) 55%, var(--text-normal));
+  --cc-kw: color-mix(in srgb, var(--color-blue) 60%, var(--text-normal));
+  --cc-str: color-mix(in srgb, var(--color-purple) 60%, var(--text-normal));
+  --cc-com: color-mix(in srgb, var(--color-green) 50%, var(--text-normal));
   --cc-num: color-mix(in srgb, var(--color-orange) 55%, var(--text-normal));
-  --cc-def: color-mix(in srgb, var(--color-blue) 55%, var(--text-normal));
+  --cc-def: var(--text-normal);
   padding: 0 !important;
   background: var(--background-primary);
 }
@@ -64,7 +67,7 @@
 .cc-str { color: var(--cc-str); }
 .cc-num { color: var(--cc-num); }
 .cc-def { color: var(--cc-def); font-weight: 600; }
-.cc-com { color: var(--text-muted); font-style: italic; }
+.cc-com { color: var(--cc-com); }
 
 /* %% 分节：MATLAB 编辑器里那条横线。 */
 .cc-line.is-section { margin-top: 0.9em; border-top: 1px solid var(--background-modifier-border); padding-top: 0.35em; }

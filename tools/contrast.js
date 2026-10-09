@@ -83,6 +83,8 @@ const RULES = [
   { a: "--os-muted", b: "--os-bg", min: 4.5, kind: "text", why: "次要文字在页面底上" },
   { a: "--os-accent", b: "--os-paper", min: 4.5, kind: "text", why: "强调色也当文字用" },
   { a: "--os-danger", b: "--os-paper", min: 4.5, kind: "text", why: "逾期提示" },
+  { a: "--os-note-term", b: "--os-paper", min: 4.5, kind: "text", why: "课堂笔记里的术语" },
+  { a: "--os-note-emph", b: "--os-paper", min: 4.5, kind: "text", why: "课堂笔记里的强调限定词" },
   // 6.5 新增的第二强调色：它既当次级主按钮的底（上面压 --os-paper 的白字），
   // 也当小标题的字色，两个用途量的是同一对关系。目前它和 --os-muted 同值，
   // 但那是巧合不是约束——各自独立列一条，免得将来改动一个时另一个悄悄失守。

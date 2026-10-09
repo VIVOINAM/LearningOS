@@ -27,7 +27,7 @@ test("模板：日期写进 frontmatter、标题和第一行，不预填内容",
   });
   assert.match(text, /^---\ntype: class-note\ncourse: "060112"\n/);
   assert.match(text, /\ndate: 2026-09-22\n/);
-  assert.match(text, /\ncssclasses:\n  - class-note\n---\n/);
+  assert.match(text, /\ncssclasses:\n  - class-note\n  - note-marks\n---\n/);
   assert.match(text, /\n# 化工过程计算 · 9 月 22 日（周二）\n/);
   assert.match(text, /\n08:15–10:15 · 9\.0\.1 · Piazza Leonardo da Vinci 32 · \[\[03 知识库\/我的课程\/2026-27\/060112 化工过程计算\|课程主页\]\]\n/);
   assert.match(text, /## 课堂记录\n\n\n## 课后总结\n/);

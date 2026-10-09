@@ -21,6 +21,7 @@ const LABELS = {
   "l-os-recall": "复习",
   "l-os-widgets": "挂件",
   "l-os-code": "代码",
+  "l-os-reader": "朗读",
   "l-os-iteration": "版本迭代",
 };
 

@@ -50,8 +50,7 @@
 .os-root .os-header-actions .os-button:not(.os-quiet):not(.os-primary),
 .os-root .os-rail-foot .os-button:not(.os-quiet):not(.os-primary),
 .os-root .os-tools .os-button:not(.os-quiet):not(.os-primary),
-.os-root .os-class-actions .os-button:not(.os-quiet):not(.os-primary),
-.os-root .os-project-actions .os-button:not(.os-quiet):not(.os-primary) {
+.os-root .os-class-actions .os-button:not(.os-quiet):not(.os-primary) {
   box-shadow:0 0 0 .5px var(--os-glass-rim),var(--os-glass-inset)}
 .os-root .os-button:disabled {opacity:.45;cursor:default}
 .os-root .os-button:focus-visible,.os-root input:focus-visible,.os-root [tabindex]:focus-visible {outline:2px solid var(--os-accent);outline-offset:2px}
@@ -66,14 +65,14 @@
   background:var(--os-lacquer);color:var(--os-accent-ink);font-weight:650;border:0;box-shadow:var(--os-lacquer-glow)}
 .os-root .os-primary:hover,.os-modules .os-primary:hover {background:var(--os-lacquer);filter:brightness(1.06);transform:translateY(-1px)}
 /* 赤陶大漆：渐变加顶面高光，做出一块有厚度的漆，而不是一块纯色。 */
-.os-root .os-focus .os-primary {min-height:42px;font-size:15px;letter-spacing:.3px}
-.os-root .os-focus .os-primary:active {transform:scale(.97)}
+.os-root .os-today-focus .os-focus-controls .os-primary {min-height:40px;font-size:14px;letter-spacing:.3px}
+.os-root .os-today-focus .os-focus-controls .os-primary:active {transform:scale(.97)}
 /* 次级动作是纯文字的系统蓝，和 iOS 的 plain 按钮一样：没有底，悬停才出一层填充。 */
 .os-root .os-quiet {background:transparent;box-shadow:none;color:var(--os-accent);font-weight:600}
 .os-root .os-quiet:hover {background:var(--os-fill);color:var(--os-accent)}
 .os-icon {color:var(--os-accent-2);display:inline-flex}
 .os-icon svg {stroke-width:1.6}
-.os-root .os-nav-button {display:flex;align-items:center;gap:12px;background:transparent;box-shadow:none;color:var(--os-ink);
+.os-root .os-nav-button {display:flex;align-items:center;justify-content:flex-start;gap:12px;background:transparent;box-shadow:none;color:var(--os-ink);
   text-align:left;padding:9px 12px;font-size:14px;font-weight:500;min-height:0;border-radius:12px;position:relative}
 .os-root .os-nav-button:hover {background:var(--os-fill)}
 .os-root .os-nav-button .os-icon {color:var(--os-muted)}
@@ -132,22 +131,7 @@
 .os-content {flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
 .os-footer {display:flex;align-items:center;justify-content:space-between;color:var(--os-body);font-size:var(--fs-meta);min-height:24px;flex:none;gap:10px}
 .os-root .os-footer button {padding:2px 8px;min-height:22px;font-size:var(--fs-meta)}
-/* 三栏：专注与阅读 / 今日要务与统计 / 下一步行动。
-   用 grid-template-areas 而不是顺序摆位——窄下来要把三栏折成两栏，
-   折的时候改的是这张表，不用动 DOM，也不用给某一栏加 order。 */
-.os-today-grid {flex:1;min-height:0;display:grid;gap:22px;overflow:hidden;
-  grid-template-columns:minmax(280px,1fr) minmax(250px,.92fr) minmax(0,1.42fr);
-  grid-template-areas:"focus intent actions"}
-.os-today-col {display:flex;flex-direction:column;gap:20px;min-height:0;overflow:hidden}
-.os-today-col.is-focus {grid-area:focus}
-.os-today-col.is-intent {grid-area:intent}
-.os-today-col.is-actions {grid-area:actions}
-/* 交互卡一律纯白，包括这张——它原来是全页唯一一块「像底」的卡。 */
-.os-intent {
-  background:var(--os-glass-sheen),var(--os-glass);-webkit-backdrop-filter:var(--os-glass-blur);backdrop-filter:var(--os-glass-blur);
-  box-shadow:var(--os-glass-edge);border-radius:var(--os-r-card);padding:20px 22px;flex:none}
 .os-root .os-input {min-width:0;max-width:100%;min-height:36px;height:auto;padding:8px 12px;border:0;border-radius:12px;background:var(--os-fill);color:var(--os-ink);font:inherit;font-size:var(--fs-body);box-shadow:none}
-.os-root .os-project-container>.os-input,.os-root .os-project-editor>.os-input {display:block;width:100%;max-width:100%;}
 .os-input::placeholder {color:var(--os-muted);opacity:1}
 .os-root select {min-width:0;max-width:100%;min-height:36px;padding:7px 28px 7px 12px;border:0;border-radius:12px;background-color:var(--os-fill);color:var(--os-ink);font:inherit;font-size:var(--fs-body);
   appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
@@ -174,7 +158,7 @@
 .os-panel-head:has(>div:empty) {padding-top:14px;padding-bottom:6px}
 /* 教材、待解疑问、间隔复习这几页常年只有一两条——那是它们的正常状态，不是空数据。
    面板高度跟内容走，不跟视口走：原来一条教材画出一个 79% 空白的大框。 */
-.os-root .os-page-books>.os-panel,.os-root .os-page-questions>.os-panel,.os-root .os-page-recall>.os-panel,.os-root .os-page-ownbooks>.os-panel {flex:0 1 auto;max-height:100%}
+.os-root .os-page-questions>.os-panel,.os-root .os-page-recall>.os-panel,.os-root .os-page-ownbooks>.os-panel {flex:0 1 auto;max-height:100%}
 .os-panel-head {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:20px 22px 15px;flex:none}
 .os-panel-head h2 {font-size:var(--fs-title);line-height:1.3;font-weight:600;margin-top:5px}
 .os-tools {display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end}
@@ -184,12 +168,10 @@
 .os-empty strong {font-size:var(--fs-title);color:var(--os-ink);font-weight:550}.os-empty p{font-size:var(--fs-body);line-height:1.8}
 /* 行与行之间是一道细分隔，不是分区线：--os-line 是给「卡片边界」那一级用的，
    拿来隔一条条任务，整张列表会读成一张表格。 */
-.os-task-row,.os-file-row {display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:.5px solid var(--os-glass-shade)}
-.os-task-row:last-child,.os-file-row:last-child{border-bottom:0}
+.os-file-row {display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:.5px solid var(--os-glass-shade)}
+.os-file-row:last-child{border-bottom:0}
 /* 勾选框是圆的，和 iOS 提醒事项一样。 */
-.os-root .os-check {width:22px;min-height:22px;height:22px;border-radius:50%;padding:0;flex:none;border:1.5px solid var(--os-muted);background:transparent;color:var(--os-accent);box-shadow:none}
 .os-row-main {flex:1;overflow-wrap:anywhere}.os-row-main strong {font-weight:550;font-size:var(--fs-body)}
-.os-task-title {font-size:var(--fs-body);line-height:1.6;overflow-wrap:anywhere}
 .os-row-meta {display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:var(--fs-meta);color:var(--os-muted);margin-top:2px}
 /* 元数据一律做成 chip。此前它们是纯文字，只靠颜色区分，而 11px 上的
    一点色差分辨不出来——逾期和普通日期看起来一样。 */
@@ -200,46 +182,13 @@
   background:var(--os-pill-green-bg);color:var(--os-pill-green-ink);border:0;
   font-size:11px;line-height:20px;white-space:nowrap;font-variant-numeric:tabular-nums}
 /* 第二组淡底：优先级这类「这条任务的属性」。 */
-.os-chip.os-priority,.os-chip.os-budget {background:var(--os-pill-warm-bg);color:var(--os-pill-warm-ink)}
 /* 第三组：逾期 / 今天截止。细则里没有这一组，但逾期是状态不是元数据——
    并进前两组，那条最该被看见的信息就消失在同色的一排里了。 */
 /* due.js 给出的三档是 overdue / soon / normal——normal 走默认那组绿底。 */
 .os-chip.os-overdue,.os-chip.os-soon {background:var(--os-pill-alert-bg);color:var(--os-pill-alert-ink);font-weight:600}
 .os-chip[hidden] {display:none}
-.os-chip-project {max-width:min(240px,40%);overflow:hidden;text-overflow:ellipsis;display:inline-block}
 .os-root .os-overdue {color:var(--os-danger);font-weight:650}
 .os-root .os-soon {color:var(--os-accent-2);font-weight:650}
-.os-root .os-source {color:var(--os-muted);background:transparent;border:0;border-radius:0;min-height:18px;padding:0;font-size:var(--fs-meta);text-align:left;text-decoration:underline;text-underline-offset:3px;max-width:220px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-/* 任务行动作平时收起：一行五个文字按钮会盖过任务本身。
-   用 opacity 而不是 display:none —— 后者会把按钮移出 Tab 顺序，
-   键盘和读屏就再也够不到了。focus-within 保证键盘操作时同样显现。 */
-/* 行内动作浮在行上，不占行宽。
-   原来是 flex:none + opacity:0——看不见，却照样占着 286px，而整行只有 495px：
-   任务标题分到 164px，于是标题折行、项目药丸被截成「本周学…」。
-   这和 6.1 抓到的「117px 行距里有一行是 0% 填充率的字段」是同一类：
-   不可见但占位。宽度不该为一组不显示的按钮预留。
-
-   不用 display:none 是因为那会让整行在 hover 的瞬间重排。改成绝对定位浮在右端，
-   底下垫一道往左淡出的实底，压住的文字不会和按钮糊在一起。 */
-.os-task-row {position:relative}
-.os-row-actions {display:flex;align-items:center;gap:2px;flex-wrap:nowrap;
-  position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:2;
-  /* width:max-content 不能省。绝对定位之后这一块按「静态位置到右边缘」收缩，
-     那点宽度只有 122px，四个按钮折成四行、整块 182px 高，再被 top:50% 居中到
-     58px 的行上——上沿直接顶进工具条，点击被工具条拦掉。 */
-  width:max-content;max-width:calc(100% - 36px);
-  padding:2px 0 2px 30px;border-radius:9px;
-  background:linear-gradient(90deg,transparent 0,var(--os-paper) 26px);
-  opacity:0;pointer-events:none;transition:opacity .22s var(--os-ease)}
-.os-task-row:hover .os-row-actions,
-.os-task-row:focus-within .os-row-actions {opacity:1;pointer-events:auto}
-.os-row-actions button {font-size:var(--fs-meta)!important}
-.os-priority{color:var(--os-accent-2)}.is-done .os-task-title {text-decoration:line-through;color:var(--os-muted)}
-.os-focus {
-  position:relative;isolation:isolate;
-}
-.os-focus>.os-panel-head,.os-focus>.os-panel-body {position:relative;z-index:1}
-.os-focus .os-panel-body {display:flex;flex-direction:column;align-items:center;justify-content:safe center;padding:10px 20px 16px;text-align:center}
 /* ---------- 专注台 ---------- */
 
 /* 凹陷的分段控件：槽是一层压暗，选中项是一块浮在槽里的象牙玻璃。
@@ -308,14 +257,6 @@
 .os-root .os-focus-controls .os-stop {background:var(--os-glass);color:var(--os-body);
   border:1px solid var(--os-glass-shade);border-top-color:var(--os-glass-lit);box-shadow:var(--os-glass-inset)}
 
-.os-resume {flex:0 1 174px;min-height:110px}.os-resume .os-panel-head{padding-top:15px;padding-bottom:10px}.os-resume .os-panel-body{padding-bottom:12px}
-.os-scratchpad {flex:1 1 138px;min-height:126px}
-.os-scratchpad .os-panel-head {padding-top:9px;padding-bottom:6px}
-.os-scratchpad .os-panel-head h2 {font-size:13px;margin-top:0;white-space:nowrap}
-.os-scratchpad .os-overline {font-size:9px;line-height:1.2;letter-spacing:.5px;white-space:nowrap}
-.os-scratchpad .os-tools {gap:1px;flex-wrap:nowrap}
-.os-root .os-scratchpad .os-tools .os-button {min-height:27px;padding:3px 7px;font-size:10px;white-space:nowrap}
-.os-scratchpad .os-panel-body {display:grid;grid-template-rows:minmax(42px,.9fr) minmax(34px,1fr);gap:4px;padding-bottom:7px;overflow:hidden}
 .os-scratchpad-input {width:100%;min-height:42px;resize:none;padding:5px 9px;border:1px solid var(--os-line);border-radius:7px;background:var(--os-glass-field);color:var(--os-ink);font:inherit;font-size:10px;line-height:1.35;box-shadow:var(--os-glass-inset)}
 .os-scratchpad-input::placeholder {color:var(--os-muted)}
 .os-scratchpad-input:focus-visible {outline:2px solid var(--os-accent-2);outline-offset:1px}
@@ -327,63 +268,22 @@
 /* 阅读进度：一根细的橄榄绿液条。高度 3px——它是参考信息，不是这张卡的主角。 */
 .os-read-track {height:3px;border-radius:999px;background:var(--os-glass-recess);margin-top:9px;overflow:hidden}
 .os-read-fill {display:block;height:100%;border-radius:inherit;background:var(--os-accent-2);transition:width .6s var(--os-ease)}
-.os-book-title {font-size:var(--fs-body);display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:550}
 .os-muted {color:var(--os-muted);font-size:var(--fs-meta);line-height:1.6;overflow-wrap:anywhere;margin-top:4px!important}
 .os-toolbar {display:flex;justify-content:space-between;align-items:center;gap:16px;padding:0 22px 14px;flex:none;flex-wrap:wrap}
 .os-toolbar>.os-input {flex:1;max-width:330px;min-width:160px}
 /* 7.0：页内筛选、页头分段、窄屏切换，全部是同一个 iOS 分段控件——
    一道填充的槽，选中项是一块浮起来的白胶囊。原来这三处各是一种样子，
    而今日页的专注模式条早就是这一种了。 */
-.os-segments,.os-sections,.os-mobile-switch {display:inline-flex;gap:2px;padding:3px;border-radius:var(--os-r-pill);background:var(--os-fill);flex-wrap:wrap}
-.os-root .os-segments button,.os-root .os-sections .os-section,.os-root .os-mobile-switch button {
+.os-segments,.os-sections {display:inline-flex;gap:2px;padding:3px;border-radius:var(--os-r-pill);background:var(--os-fill);flex-wrap:wrap}
+.os-root .os-segments button,.os-root .os-sections .os-section {
   min-height:26px;padding:3px 14px;border:0;border-radius:var(--os-r-pill);background:transparent;box-shadow:none;
   color:var(--os-ink);font-size:12px;font-weight:500}
 .os-root .os-segments button:hover,.os-root .os-sections .os-section:hover {background:transparent;color:var(--os-ink)}
-.os-root .os-segments button.is-active,.os-root .os-sections .os-section.is-active,.os-root .os-mobile-switch button.is-active {
+.os-root .os-segments button.is-active,.os-root .os-sections .os-section.is-active {
   background:var(--os-mode-glass);color:var(--os-mode-ink);font-weight:650;
   box-shadow:0 0 0 .5px var(--os-glass-rim),inset 0 1px 0 var(--os-glass-lit),0 2px 6px rgba(0,0,0,.10)}
-.os-course-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px;padding:18px 0}
-/* 卡中卡改成「嵌进去的一块」：填充底、同心圆角、没有描边。
-   原来是一张白卡里摆九张带灰边的卡，边框比内容还显眼。 */
-.os-course {display:flex;flex-direction:column;gap:12px;min-height:200px;padding:18px;border:0;border-radius:var(--os-r-inner);background:var(--os-fill)}
-.os-course h3 {font-size:var(--fs-title);font-weight:550;line-height:1.4}
-.os-root .os-course-title {appearance:none;all:unset;cursor:pointer;font:inherit;color:inherit;text-align:left;border-radius:6px;transition:color .12s}
-.os-root .os-course-title:hover {color:var(--os-accent)}
-.os-root .os-course-title:focus-visible {outline:2px solid var(--os-accent);outline-offset:2px}.os-course-next{color:var(--os-muted);font-size:var(--fs-body);line-height:1.6;flex:1;overflow-wrap:anywhere}
-.os-course-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:auto}
 .os-pagination {display:flex;align-items:center;justify-content:center;gap:14px;padding:20px 0;font-size:var(--fs-meta);flex-wrap:wrap}
-/* ---------- 统计数据 ---------- */
 
-/* 中间栏新增闪念后，统计卡不参与 flex 收缩：收缩会让通用的 panel-body 自己滚，
-   结果三个读数的上半截被切掉。这里宁可让下面的闪念变矮，也不让只看一眼的统计卡滚。 */
-.os-stats {flex:0 0 auto}
-.os-stats .os-panel-head {padding-top:12px;padding-bottom:8px}
-.os-stats .os-panel-head h2 {font-size:16px;margin-top:0}
-.os-stats .os-panel-body {flex:none;overflow:hidden;padding-bottom:12px;scrollbar-gutter:auto}
-
-/* 三块读数做成瓦片，不再是一行并排的数字。并排那版挤在「今日要务」卡里，
-   和「今天做哪一件」共用一张卡——一个决定和一次回顾叠在一起，谁也不像主角。 */
-.os-stat-tiles {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex:none}
-.os-stat-tile {display:flex;flex-direction:column;align-items:center;gap:1px;
-  padding:7px 4px 6px;border-radius:var(--os-r-inner);background:var(--os-fill)}
-.os-stat-tile strong {font-family:var(--os-display);font-size:24px;font-weight:600;
-  font-variant-numeric:tabular-nums;color:var(--os-ink);line-height:1.02}
-.os-stat-tile span {font-size:10px;color:var(--os-body);text-align:center;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-
-/* 迷你热力图。整块是一个按钮：这里只回答「最近在不在学」，
-   哪一天具体是什么归「回顾 → 学习热力」那一页，两处不各存一份选中态。 */
-.os-root .os-heat-mini {appearance:none;display:block;width:100%;margin-top:8px;padding:0;
-  border:0;background:transparent;box-shadow:none;cursor:pointer;min-height:0;
-  border-radius:8px;transition:opacity .2s var(--os-ease)}
-.os-root .os-heat-mini:hover {opacity:.78;background:transparent}
-.os-root .os-heat-mini:focus-visible {outline:2px solid var(--os-accent);outline-offset:3px}
-/* 格子是正方的。整页那版写的是 width:100% 加 height:16px，在 1fr 的列里
-   被拉成横向长方形，整块读成条纹表而不是热力图——那一处留给铺满那一轮。 */
-/* 收到 15px 一格。满宽时一格 22px，而这块只回答「最近在不在学」，
-   占的份量不该压过上面那三个读数。 */
-.os-heat-mini-grid {display:grid;grid-template-rows:repeat(7,minmax(0,1fr));gap:2px;
-  width:100%;max-width:178px}
 .os-heat-cell {display:block;aspect-ratio:1;border-radius:2px;min-width:0}
 .os-heat-cell.is-future {opacity:.3}
 
@@ -486,11 +386,11 @@
 .os-concept-dot.is-understood {background:var(--os-accent-2);border-color:var(--os-accent-2)}
 .os-concept-dot.is-review {background:var(--os-pill-warm-ink);border-color:var(--os-pill-warm-ink)}
 .os-concept-detail {padding:6px 24px 18px;border-left:1px solid var(--os-line);overflow-wrap:anywhere}
-.os-concept-detail h2,.os-memory-detail h2 {font-size:var(--fs-display);line-height:1.4;margin:8px 0 14px}
-.os-concept-detail h3,.os-memory-detail h3 {font-size:var(--fs-body);margin:24px 0 8px}
+.os-concept-detail h2 {font-size:var(--fs-display);line-height:1.4;margin:8px 0 14px}
+.os-concept-detail h3 {font-size:var(--fs-body);margin:24px 0 8px}
 .os-root .os-concept-up {padding:0;min-height:0;font-size:var(--fs-meta);color:var(--os-muted)}
 .os-concept-levels {display:inline-flex;flex-wrap:wrap;margin:0 0 14px}
-.os-concept-detail .os-button,.os-memory-detail .os-button {white-space:normal;text-align:left;max-width:100%;overflow-wrap:anywhere}
+.os-concept-detail .os-button {white-space:normal;text-align:left;max-width:100%;overflow-wrap:anywhere}
 .os-root .os-concept-levels .os-button {white-space:nowrap}
 /* 课堂笔记里这一节的正文，就地渲染。 */
 .os-concept-excerpt {margin:18px 0 0;padding:14px 18px;border-radius:var(--os-r-inner);background:var(--os-fill)}
@@ -615,72 +515,20 @@ details.os-concept-excerpt>summary {cursor:pointer;font-weight:600;color:var(--o
 .os-quiz-explanation {padding:10px 14px;border-radius:var(--os-r-inner);background:var(--os-fill);line-height:1.7;color:var(--os-body)}
 .os-quiz-explanation>:first-child {margin-top:0}.os-quiz-explanation>:last-child {margin-bottom:0}
 @media(prefers-reduced-motion:reduce){.os-mind-stage.is-animating,.os-mind-card,.os-mind-controls,.os-root .os-mind-node{transition:none}}
-.os-outcome-toolbar {display:flex;padding-top:8px}.os-outcome-toolbar select {max-width:300px}
-.os-progress-body {overflow-y:auto;display:flex;flex-direction:column;gap:20px}
-.os-progress-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:20px;padding-bottom:24px}
-.os-progress-course {min-width:0;padding:24px;border:1px solid var(--os-line);border-radius:18px;background:var(--os-paper);overflow-wrap:anywhere}
-.os-progress-overview {display:flex;justify-content:space-between;align-items:center;gap:24px;padding:8px 4px 12px}
-.os-progress-overview h2 {font-size:var(--fs-display);line-height:1.2;margin:6px 0 10px}
-.os-progress-overview p {margin:0;font-size:var(--fs-meta)}
-.os-progress-total {display:flex;align-items:baseline;gap:10px;flex-shrink:0;color:var(--os-muted)}
-.os-progress-total strong {font-size:var(--fs-display);font-weight:650;color:var(--os-accent);font-variant-numeric:tabular-nums}
-.os-progress-course-head {display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.os-progress-course-head>div {min-width:0}
-.os-progress-course-head .os-overline {margin:0 0 4px;color:var(--os-muted)}
-.os-progress-monogram {display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border-radius:14px;background:var(--os-accent);color:var(--os-accent-ink);font-size:var(--fs-title);font-weight:650}
-.os-progress-notebook {border:1px solid var(--os-line);border-left:4px solid var(--os-accent);border-radius:12px;padding:16px;margin:16px 0 20px;background:color-mix(in srgb,var(--os-accent) 6%,var(--os-paper))}
-.os-progress-note-heading {display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px;font-size:var(--fs-meta)}
-.os-root .os-progress-course .os-progress-note {display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;padding:12px 0;color:var(--os-ink);border-radius:6px;box-shadow:none;background:transparent}
-.os-progress-note+.os-progress-note {border-top:1px solid var(--os-line)}
-.os-progress-note-copy {display:flex;flex-direction:column;gap:8px;min-width:0}
-.os-progress-note-copy strong {font-size:var(--fs-title);font-weight:650;line-height:1.5}
-.os-progress-note-cue {font-size:var(--fs-meta);font-weight:400;line-height:1.6;color:var(--os-muted)}
-.os-progress-note-arrow {flex-shrink:0;color:var(--os-accent);font-size:var(--fs-title)}
-.os-root .os-progress-course .os-progress-note:hover {color:var(--os-accent);background:var(--os-fill)}
-.os-root .os-progress-note:focus-visible {outline:2px solid var(--os-accent);outline-offset:4px}
-.os-progress-note-empty {font-size:var(--fs-meta);line-height:1.6;color:var(--os-muted);margin:12px 0 4px}
-.os-progress-more {font-size:var(--fs-meta);color:var(--os-muted);margin-top:10px}
-.os-progress-inactive {padding:16px 4px;color:var(--os-muted);border-top:1px solid var(--os-line);margin-bottom:20px}
-.os-progress-inactive summary,.os-progress-more summary {cursor:pointer}
-.os-progress-waiting {display:flex;flex-wrap:wrap;gap:8px 20px;padding-top:12px}
-.os-progress-course h3 {font-size:var(--fs-title);line-height:1.4;margin:0 0 8px;color:var(--os-ink)}
-.os-progress-position {margin:0 0 20px;font-size:var(--fs-meta)}
-.os-progress-row {display:grid;grid-template-columns:100px minmax(0,1fr);align-items:baseline;gap:10px;margin:10px 0}
-.os-progress-label {font-size:var(--fs-meta);color:var(--os-muted)}
-.os-progress-concepts,.os-progress-actions {display:flex;flex-wrap:wrap;gap:4px 12px}
-.os-root .os-progress-course .os-button {white-space:normal;text-align:left;overflow-wrap:anywhere;max-width:100%;height:auto;min-height:36px;padding:6px 0}
-.os-progress-empty {color:var(--os-muted);font-size:var(--fs-body);line-height:1.6}
-.os-progress-actions {margin-top:20px;padding-top:12px;border-top:1px solid var(--os-line)}
-.os-root .os-progress-actions .os-button {font-size:var(--fs-meta)}
-.os-progress-archive {margin-top:14px;font-size:var(--fs-meta);color:var(--os-muted)}
-.os-progress-archive summary {cursor:pointer}
-.os-progress-archive[open] .os-button {display:block}
-@media(max-width:900px){.os-progress-list {grid-template-columns:minmax(0,1fr)}.os-progress-course {padding:18px}}
-@media(max-width:480px){.os-progress-row {grid-template-columns:minmax(0,1fr);gap:2px}}
-.os-outcome-layout {display:grid;grid-template-columns:minmax(200px,.8fr) minmax(0,1.2fr);gap:28px;padding-bottom:24px}
-.os-memory-cards {display:flex;flex-direction:column;gap:12px;min-width:0}
-.os-root .os-memory-card {display:block;width:100%;text-align:left;white-space:normal;padding:20px;border:1px solid var(--os-line);border-radius:14px;background:transparent;box-shadow:none;color:var(--os-ink)}
-.os-root .os-memory-card.is-active {border-color:var(--os-accent);background:var(--os-fill)}
-.os-memory-card h3 {font-size:var(--fs-title);line-height:1.5;margin:12px 0}
-.os-memory-card p {margin:0;font-size:var(--fs-meta)}
-.os-memory-detail {padding:12px 24px;border-left:1px solid var(--os-line);min-width:0;overflow-wrap:anywhere}
-.os-memory-answer {line-height:1.75;margin:20px 0}
-.os-memory-answer img {max-width:100%;height:auto}
-.os-memory-answer pre,.os-memory-answer table {max-width:100%;overflow-x:auto}
 .os-memory-editor {display:flex;flex-direction:column;gap:14px;max-height:80vh;overflow-y:auto}
 .os-memory-field {display:flex;flex-direction:column;gap:6px}.os-memory-field textarea {resize:vertical;min-height:70px}
 .os-memory-concepts {max-height:180px;overflow-y:auto;border:1px solid var(--os-line);padding:12px;border-radius:10px}
 .os-memory-check {display:flex;gap:8px;align-items:center;margin:8px 0}
 .os-memory-error {color:var(--text-error);margin:0}
 @container os-root (max-width:800px) {
-  .os-map-layout,.os-outcome-layout {grid-template-columns:minmax(0,1fr);gap:18px}
+  .os-map-layout {grid-template-columns:minmax(0,1fr);gap:18px}
   .os-map-layout {display:flex;flex-direction:column}
   .os-map-layout .os-concept-tree {flex:1}
   .os-map-layout .os-concept-detail {display:none;flex:1}
   .os-map-layout.has-concept .os-concept-tree {display:none}
   .os-map-layout.has-concept .os-concept-detail {display:block}
   .os-root .os-map-back {display:inline-flex;margin-bottom:16px}
-  .os-concept-detail,.os-memory-detail {border-left:0;border-top:1px solid var(--os-line);padding:20px 0}
+  .os-concept-detail {border-left:0;border-top:1px solid var(--os-line);padding:20px 0}
   .os-map-courses {grid-template-columns:minmax(0,1fr)}
   .os-concept-children {padding-left:4px;margin-left:9px}
   .os-mind-card {width:100%;border-left:0}
@@ -691,16 +539,13 @@ details.os-concept-excerpt>summary {cursor:pointer;font-weight:600;color:var(--o
 .os-detail-actions {display:flex;gap:8px;margin:20px 0;flex-wrap:wrap}
 .os-excerpt {white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:var(--fs-body);line-height:1.9;background:transparent;padding:0;color:var(--os-ink)}
 .os-root .os-related {display:block;text-align:left}.os-tag{font-size:var(--fs-meta);color:var(--os-muted);flex:none}
-.os-mobile-switch,.os-mobile-back {display:none!important}
+.os-mobile-back {display:none!important}
 .os-modules .os-file-row{justify-content:space-between}.os-modules h2{margin-top:0}
 @container (max-width:1150px) {
   .os-app{grid-template-columns:155px minmax(0,1fr)}.os-rail{padding:24px 10px 14px}.os-wordmark{font-size:12px}
-  .os-main{--main-pt:22px;--main-px:22px;padding-bottom:8px;gap:16px}.os-today-grid{gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,.9fr) minmax(0,1.3fr)}
-  .os-today-col{gap:16px}.os-panel-head{padding:17px 16px 12px}.os-panel-body{padding-left:16px;padding-right:16px}
-  .os-intent{padding:17px}.os-metrics{gap:20px}.os-metrics>div{flex-direction:column;gap:0}.os-metrics strong{font-size:25px}
-  /* 动作竖排是为「在流里、行又窄」那个旧状态准备的。7.0 改成浮层之后
-     它不再占行宽，竖排只会让这一块变高、顶进工具条。留一行排。 */
-  .os-task-row{gap:9px}
+  .os-main{--main-pt:22px;--main-px:22px;padding-bottom:8px;gap:16px}
+  .os-panel-head{padding:17px 16px 12px}.os-panel-body{padding-left:16px;padding-right:16px}
+  .os-metrics{gap:20px}.os-metrics>div{flex-direction:column;gap:0}.os-metrics strong{font-size:25px}
   .os-toolbar{padding:0 16px 14px}.os-knowledge-body{padding:0}
 }
 @container (max-width:800px) {
@@ -710,34 +555,20 @@ details.os-concept-excerpt>summary {cursor:pointer;font-weight:600;color:var(--o
   .os-wordmark,.os-nav-label,.os-local,.os-nav-heading,.os-widgets-top,.os-widgets-bottom{display:none!important}.os-nav{width:100%}.os-nav-group+.os-nav-group{margin-top:8px;border-top:1px solid var(--os-line);padding-top:8px}.os-root .os-nav-button{padding:10px;justify-content:center}
   .os-rail-foot{width:100%}.os-root .os-rail-foot .os-button{font-size:10px;padding:6px 3px;min-height:42px}
   .os-main{--main-pt:18px;--main-px:16px;padding-bottom:8px;gap:14px}
-  /* 三栏折成两栏：专注独占左侧整列，要务和行动在右侧上下叠。
-     三栏在这个宽度下各剩 250px 出头，表盘和任务行都挤到没法读。 */
-  .os-today-grid{gap:12px;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);
-    grid-template-rows:auto minmax(0,1fr);
-    grid-template-areas:"focus intent" "focus actions"}
   .os-heading h1{font-size:21px}.os-header-actions .os-quiet{display:none}.os-header{gap:8px}.os-panel-head h2{font-size:15px}
   .os-widgets-header{display:none!important}
-  .os-today-col{gap:12px}.os-stat-tiles{gap:6px}.os-focus .os-overline{letter-spacing:.5px;font-size:8px}
   .os-knowledge-body{grid-template-columns:minmax(180px,.9fr) minmax(0,1fr)}.os-note-detail{padding:20px}
 }
 @container (max-width:650px) {
-  /* 窄屏多为触摸，没有 hover 态，动作常驻显示——也就回到正常流里排，
-     不再浮在行上（浮起来会盖住本来就窄的标题）。 */
-  .os-row-actions{position:static;transform:none;background:none;padding-left:0;
-    opacity:1;pointer-events:auto}
   .os-root{--fs-display:20px;--fs-title:15px;--fs-body:12px;--fs-meta:10px;--fs-timer:60px}
 
   .os-main{--main-pt:16px;--main-px:12px;padding-bottom:7px;gap:12px}.os-heading h1{font-size:19px}
   .os-header-actions button{font-size:10px!important;padding:7px!important}.os-content{gap:10px}
-  .os-mobile-switch{display:flex!important;gap:8px;flex:none}.os-mobile-switch button{flex:1}
-  .os-today-grid{display:flex;flex-direction:column}.os-today-col{width:100%;flex:1}
-  /* 「今日行动」那一档给要务和行动，「专注与阅读」那一档给专注栏。 */
-  .os-mobile-actions .is-focus,.os-mobile-focus .is-intent,.os-mobile-focus .is-actions{display:none}
-  .os-intent{padding:15px}.os-metrics{justify-content:space-between}.os-metrics>div{flex-direction:row;align-items:baseline;gap:6px}
+  .os-metrics{justify-content:space-between}.os-metrics>div{flex-direction:row;align-items:baseline;gap:6px}
   .os-toolbar{gap:10px}.os-toolbar>.os-input{max-width:none;width:100%}.os-root .os-segments button{font-size:11px;padding:6px 8px}
   .os-panel-head{padding:14px}.os-panel-head .os-overline{font-size:8px;letter-spacing:.6px}.os-panel-body{padding-left:14px;padding-right:14px}
-  .os-file-row{flex-wrap:wrap;gap:8px}.os-file-row>.os-row-main{flex-basis:100%}.os-task-row{flex-wrap:wrap}.os-row-main{flex-basis:65%}.os-row-actions{flex-direction:row;margin-left:30px}
-  .os-course-grid{grid-template-columns:minmax(0,1fr)}.os-panel-head h2{font-size:16px}.os-empty{padding:24px 4px}
+  .os-file-row{flex-wrap:wrap;gap:8px}.os-file-row>.os-row-main{flex-basis:100%}.os-row-main{flex-basis:65%}
+  .os-panel-head h2{font-size:16px}.os-empty{padding:24px 4px}
   .os-knowledge-body{display:flex;padding:0}.os-note-list{width:100%;border:0}.os-note-detail{display:none;width:100%}
   .os-knowledge-body.has-selection .os-note-list{display:none}.os-knowledge-body.has-selection .os-note-detail{display:block}
   .os-mobile-back{display:inline-flex!important}.os-note-detail h2{font-size:20px}
@@ -747,9 +578,7 @@ details.os-concept-excerpt>summary {cursor:pointer;font-weight:600;color:var(--o
   .os-root{--fs-timer:60px}
 
   .os-main{--main-pt:14px;gap:12px}.os-rail{padding-top:16px;gap:20px}.os-nav{gap:3px}.os-root .os-nav-button{padding-top:10px;padding-bottom:10px}
-  .os-intent{padding:13px 16px}.os-metrics strong{font-size:23px}.os-panel-head{padding-top:12px;padding-bottom:10px}
-  .os-focus .os-panel-body{padding-top:0}.os-dial{width:min(46cqw,168px)}.os-beads{margin-bottom:10px}.os-modes{margin-bottom:9px}.os-resume{flex-basis:130px}
-  .os-today-col{gap:12px}
+  .os-metrics strong{font-size:23px}.os-panel-head{padding-top:12px;padding-bottom:10px}
 }
 @media(prefers-reduced-motion:reduce){.os-root *{transition:none!important;animation:none!important}}
 
@@ -778,7 +607,6 @@ details.os-concept-excerpt>summary {cursor:pointer;font-weight:600;color:var(--o
 /* v4.5: panel scroll containment and header wrapping at narrow widths. */
 .os-panel-body,.os-note-list,.os-note-detail {overscroll-behavior:contain;scrollbar-width:thin}
 .os-header-actions {flex-wrap:wrap;justify-content:flex-end;flex:0 1 46%}
-.os-focus .os-tools {flex-wrap:wrap;justify-content:flex-end}
 .os-heading {flex:1;min-width:0}
 @container (max-width:650px) {
   .os-header {align-items:flex-start}
@@ -796,9 +624,6 @@ details.os-concept-excerpt>summary {cursor:pointer;font-weight:600;color:var(--o
   .os-root .os-nav-button {padding:6px 10px}
   .os-main {--main-pt:6px;gap:6px}
   .os-heading h1 {font-size:17px}
-  .os-today-col {overflow-y:auto;overscroll-behavior:contain}
-  .os-today-col>.os-grow {flex:none;min-height:220px}
-  .os-resume {flex:none}
 }
 /* A document owns its H1; hide only Obsidian's duplicate display title.
    This also works in an exported vault without requiring a plugin setting. */
@@ -813,56 +638,36 @@ details.os-concept-excerpt>summary {cursor:pointer;font-weight:600;color:var(--o
 .class-note .math-block {max-width:100%;overflow-x:auto;overflow-y:hidden}
 .class-note .image-embed img {display:block;max-width:100%;height:auto;margin:10px auto;border-radius:14px;box-shadow:0 1px 4px rgb(0 0 0 / .14)}
 
+/* 笔记里的代码块配色。主题默认注释用 --text-faint，浅色下只有 2.3:1，而课程代码的中文注释正是要读的讲解；
+   函数名默认黄色、等号红色，在浅底上同样发虚。改成 MATLAB 编辑器的习惯：注释绿、关键字蓝、字符串紫，
+   函数名、运算符回到正文色。每个色都和正文色混一次（同 l-os-code），浅、深两套下都只会更远离底色：
+   浅色下注释约 6:1、关键字约 7:1。 */
+:is(.markdown-rendered, .markdown-source-view) {
+  --code-normal: var(--text-normal);
+  --code-comment: color-mix(in srgb, var(--color-green) 50%, var(--text-normal));
+  --code-keyword: color-mix(in srgb, var(--color-blue) 60%, var(--text-normal));
+  --code-string: color-mix(in srgb, var(--color-purple) 60%, var(--text-normal));
+  --code-value: color-mix(in srgb, var(--color-orange) 55%, var(--text-normal));
+  --code-function: var(--text-normal);
+  --code-operator: var(--text-normal);
+  --code-punctuation: var(--text-muted);
+}
+:is(.markdown-rendered, .markdown-source-view) :is(.token.comment, .cm-comment) {font-style:normal}
+
 /* v4.6 context, focus projection and inline actions */
 .workspace-leaf-content[data-type="markdown"] :is(.markdown-preview-view,.markdown-source-view) .metadata-container {display:none!important}
 .workspace-leaf-content[data-type="markdown"] {position:relative}
 .os-floating-return {position:absolute;right:22px;bottom:18px;z-index:8;box-shadow:0 2px 10px #0002;background:var(--background-primary);color:var(--text-accent);border:1px solid var(--background-modifier-border);border-radius:9px;padding:8px 12px}
 .workspace-leaf-content[data-type="markdown"] .markdown-preview-sizer {padding-bottom:64px!important}
 .os-header-actions {flex-basis:42%}
-.os-task-row {flex-wrap:wrap}
-.os-task-row[data-focus="true"] {border-inline-start:4px solid var(--os-accent-2);padding-left:10px;background:var(--os-soft)}
-.os-task-row[data-budget="over"] .os-budget {color:var(--os-danger);font-weight:650}
-.os-task-row[data-budget="near"] .os-budget {color:var(--os-accent-2)}
-.os-budget {overflow-wrap:anywhere;white-space:normal}
-.os-project-editor {flex-basis:100%;width:100%;max-width:100%;padding:12px;border:1px solid var(--os-line);border-radius:8px;background:var(--os-soft);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.os-editor-field {display:flex;flex-direction:column;gap:5px;font-size:12px}
-.os-editor-field textarea {resize:vertical;min-height:60px;max-height:200px}
-.os-editor-field .os-input {width:100%}
-.os-save-state {font-size:12px;overflow-wrap:anywhere;color:var(--os-accent-2)}
-.os-project-fields {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;grid-column:1/-1;min-width:0;max-width:100%}
-.os-quick-task {display:flex;gap:8px;width:100%}.os-quick-task input {flex:1}
-.os-focus-widget {display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0;max-height:150px;overflow:auto;overscroll-behavior:contain}
-.os-focus-widget>strong {width:100%;font-size:18px;line-height:1.35;overflow-wrap:anywhere}
-.os-focus-widget>p {width:100%;font-size:11px}
-.os-focus-widget>select {flex:1;width:120px}
-.os-focus-widget[data-focus="true"]>strong {color:var(--os-accent-2)}
-.os-course-intent-title{display:block;margin:8px 0 2px;font-size:18px;line-height:1.3;overflow-wrap:anywhere;color:var(--os-ink)}
-.os-course-intent-meta,.os-course-intent-empty{margin:0;color:var(--text-muted);font-size:12px;line-height:1.5}
-.os-course-intent-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.os-course-intent-actions .os-quiet{font-size:12px}
 @container (max-width:650px){
  .os-heading h1{font-size:19px}
- .os-project-editor{grid-template-columns:minmax(0,1fr)}
- .os-focus-widget>strong{font-size:15px}.os-focus-widget{max-height:135px}
- .os-intent{padding:12px}.os-intent .os-metrics{gap:8px}
 }
 @container (max-height:600px){
  .os-heading h1{font-size:17px}.os-page-status{display:none}
- .os-focus-widget{max-height:110px}.os-today-col{overflow-y:auto;overscroll-behavior:contain}
- .os-today-col>.os-grow{flex:none;min-height:200px}
 }
 
 /* Learning OS 5.0 */
-.os-root .os-focus-picker {font-size:13px;color:var(--text-muted);margin:8px 0;}
-.os-root .os-focus-picker summary {cursor:pointer;padding:6px 0;}
-.os-root .os-focus-picker .os-input {margin-top:8px;max-width:100%;}
-/* 项目名原来 36px、比页标题还大，层级倒过来了。现在是卡内标题那一级的放大版。 */
-.os-root .os-project-title {font-family:var(--os-display);font-size:22px;font-weight:700;line-height:1.3;color:var(--os-ink);margin:4px 0 12px;}
-.os-root .os-project-container {padding:18px 0;border-top:.5px solid var(--os-glass-shade);}
-.os-root .os-project-container:first-child {border-top:0;padding-top:4px}
-.os-project-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.os-root .os-project-actions .os-project-delete {margin-left:auto;color:var(--os-danger)}
-.os-project-progress {display:flex;flex-direction:column;gap:2px;margin:12px 0 6px;font-size:var(--fs-meta);color:var(--os-muted);max-width:420px}
 /* 课堂回顾：上次 / 今天 / 下次三栏，下面一整行是更早还没写完的（没有就不画）。
    行的样子跟课表页「本学期课程」那一列同一套：色块、课名、右边一格状态。 */
 .os-root .os-main:has(.os-page-daily) {gap:10px}
@@ -927,84 +732,11 @@ details.os-concept-excerpt>summary {cursor:pointer;font-weight:600;color:var(--o
   .os-root .os-heat-chart .os-heatmap-line>* {--heat-cell:clamp(6px,calc((100cqw - 74px) / 12),30px)}
 }
 
-.os-project-editor .os-project-title{font-size:var(--fs-display);font-weight:700;line-height:1.3;}
-.modal:has(.os-project-editor){width:min(720px,94vw);max-height:calc(100vh - 32px);}
-.modal-content:has(.os-project-editor){box-sizing:border-box;max-height:calc(100vh - 48px);min-width:0;overflow-x:hidden;overflow-y:auto;padding-bottom:18px;}
+.os-root .os-danger{color:var(--os-danger);}
 
-/* V5.1.5: project management uses the same bounded-scroll contract as task dialogs. */
-.modal:has(.os-project-modal){height:min(calc(100vh - 32px),760px);height:min(calc(100dvh - 32px),760px);}
-.modal:has(.os-project-modal) .modal-content{height:100%;max-height:none;display:flex;flex-direction:column;overflow:hidden;padding:16px;}
-.os-project-modal{box-sizing:border-box;display:flex;flex-direction:column;height:100%;min-height:0;min-width:0;overflow:hidden;padding:16px;}
-.os-project-modal>.os-project-editor{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;overflow:hidden;gap:12px;padding:0;border:0;background:transparent;}
-.os-project-create-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;align-items:center;gap:10px;flex:none;min-width:0;}
-.os-project-create-row>.os-input{display:block;width:100%;max-width:100%;}
-.os-project-fields{display:grid;grid-template-columns:minmax(0,1fr);grid-column:auto;align-content:start;flex:1;min-height:0;min-width:0;max-width:100%;overflow-x:hidden;overflow-y:auto;padding:2px 2px 14px;}
-.os-project-fields>.os-editor-field{min-width:0;max-width:100%;}
-.os-project-fields>.os-editor-field input{box-sizing:border-box;width:100%;max-width:100%;}
-.os-project-editor-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;flex:none;padding-top:10px;border-top:1px solid var(--os-line);}
-.os-root .os-danger,.os-project-modal .os-danger{color:var(--os-danger);}
-@media(max-width:600px){
-  .os-project-create-row{grid-template-columns:minmax(0,1fr);align-items:stretch;}
-  .os-project-editor-actions{justify-content:stretch;}
-  .os-project-editor-actions>.os-button{flex:1 1 140px;}
-}
-
-/* ============================================================
-   补充详情弹窗（5.2）
-   诉求：一屏看完、尽量不滚。整体限高在视口内，头部与操作区固定，
-   六个字段两列排布；只有子任务多到放不下时，才在自己的区域内滚动。
-   弹窗渲染在 .os-root 之外，所以这里只能用 Obsidian 原生变量。
-   ============================================================ */
-/* 不写死高度：没有子任务时弹窗贴着内容收窄，子任务多到超过上限才由列表自己滚。
-   限高要沿 flex 链一路传到 .os-detail-list，中间任何一层缺 min-height:0，
-   溢出就会被 overflow:hidden 裁掉而不是变成滚动。 */
-.modal:has(.os-detail-modal){width:min(680px,94vw);max-height:min(calc(100vh - 32px),680px);max-height:min(calc(100dvh - 32px),680px);display:flex;flex-direction:column;min-height:0;}
-.modal:has(.os-detail-modal) .modal-content{flex:1 1 auto;max-height:none;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden;padding:16px;}
-.os-detail-modal{box-sizing:border-box;flex:1 1 auto;display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0;overflow:hidden;}
-.os-detail-modal *{box-sizing:border-box;min-width:0;}
-
-.os-detail-head{flex:none;display:flex;flex-direction:column;gap:3px;}
-.os-detail-modal h2{margin:0;font-size:17px;line-height:1.3;overflow-wrap:anywhere;}
-.os-detail-source{margin:0;font-size:11px;line-height:1.5;color:var(--os-muted);overflow-wrap:anywhere;}
-
-.os-detail-form{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:hidden;}
-.os-detail-grid{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;}
-.os-detail-grid .os-editor-field{min-width:0;max-width:100%;}
-.os-detail-grid .os-editor-field.is-wide{grid-column:1/-1;}
-.os-detail-grid input,.os-detail-grid textarea{width:100%;max-width:100%;font-size:13px;}
-/* 补充详情是一张密表单：弹窗皮肤给的 36px 输入框在这里太高，窄窗口下五个字段竖排，
-   表单体就滚起来了（闸门在 420×720 抓到）。这一处收成 30px。 */
-.modal .os-detail-modal :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select){min-height:30px;padding:5px 10px;border-radius:10px}
-.os-detail-grid textarea{min-height:58px;max-height:34vh;resize:vertical;}
-
-.os-detail-checklist{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:6px;}
-.os-detail-checklist h3{margin:0;font-size:12px;font-weight:600;color:var(--text-muted);flex:none;}
-.os-detail-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:4px;}
-.os-detail-check{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.5;}
-.os-detail-check input{flex:none;margin-top:2px;}
-
-.os-detail-notes{flex:none;display:flex;flex-direction:column;gap:3px;font-size:11px;line-height:1.5;color:var(--text-muted);}
-.os-detail-notes p{margin:0;overflow-wrap:anywhere;}
-
+/* 详情类页面底部的一排动作（知识地图、周五自测、资料索引）。原来和补充详情弹窗写在一起，弹窗 7.6 退场后留下这几条。 */
 .os-detail-actions{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:.5px solid var(--os-glass-shade);}
-.os-detail-actions .os-save-state{margin-right:auto;font-size:12px;overflow-wrap:anywhere;}
 .os-detail-actions button{min-height:30px;font-size:var(--fs-body);cursor:pointer;}
-
-@media(max-width:640px){
-  .os-detail-grid{grid-template-columns:minmax(0,1fr);gap:6px;}
-  .os-detail-grid textarea{min-height:48px;}
-  .os-detail-grid textarea{max-height:26vh;}
-  .os-detail-actions .os-save-state{margin-right:0;flex-basis:100%;}
-}
-
-/* 开工前问一次估算的弹窗。它只该占一小块地方——这是一个按一下就过的问题，
-   不是一张表单。 */
-.os-estimate-modal {max-width:420px}
-.os-estimate-modal h2 {margin-bottom:6px}
-.os-estimate-modal .os-muted {font-size:var(--fs-meta);line-height:1.7}
-.os-estimate-choices {display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 4px}
-.os-estimate-choices .os-button {min-width:56px;justify-content:center}
-.os-estimate-modal .os-modal-actions {display:flex;justify-content:flex-start;margin-top:10px}
 
 /* 页内分段。导航从十项收到五项之后，原来的六个顶层去处落到这里——
    去处一个没少，只是不再各占一格侧栏。只有一段的入口不显示这一行。 */
@@ -1120,27 +852,6 @@ details.os-concept-excerpt>summary {cursor:pointer;font-weight:600;color:var(--o
 .os-course-key-row.is-hidden .os-course-swatch {background:transparent;box-shadow:inset 0 0 0 1.5px var(--os-muted)}
 .os-course-key-foot {display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin-top:14px}
 
-/* 今日页「今天的课」。一节一行：时间 / 课与教室 / 状态。已经上完的退成次要文字，
-   不用透明度——透明度会把壁纸透上来，字的对比度就又不由令牌定了。 */
-.os-today-classes {flex:none;max-height:46%}
-.os-today-classes .os-panel-head {padding-top:14px;padding-bottom:8px}
-.os-today-classes .os-panel-head h2 {font-size:15px;margin-top:0}
-.os-today-classes .os-panel-body {padding-bottom:12px}
-.os-root .os-class-row {display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:10px;
-  width:100%;min-height:0;padding:6px 8px 6px 11px;margin:0 0 4px;border:0;border-radius:8px;
-  background:transparent;box-shadow:inset 3px 0 0 var(--c-edge);text-align:left;color:var(--os-body)}
-.os-root .os-class-row:hover {background:var(--os-soft)}
-.os-root .os-class-row.is-now {background:var(--c-bg);color:var(--c-ink)}
-.os-class-row-time {display:flex;flex-direction:column;line-height:1.15;font-variant-numeric:tabular-nums}
-.os-class-row-time strong {font-size:var(--fs-body);font-weight:650;color:inherit}
-.os-class-row-time span {font-size:10.5px}
-.os-class-row-main {display:flex;flex-direction:column;min-width:0;line-height:1.3}
-.os-class-row-main strong {font-size:var(--fs-body);font-weight:600;color:var(--os-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.os-class-row-main span {font-size:var(--fs-meta);color:var(--os-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.os-root .os-class-row.is-now .os-class-row-main strong,.os-root .os-class-row.is-now .os-class-row-main span {color:var(--c-ink)}
-.os-root .os-class-row.is-done {color:var(--os-muted)}
-.os-root .os-class-row.is-done .os-class-row-main strong {color:var(--os-muted);font-weight:500}
-.os-class-none {font-size:var(--fs-body);color:var(--os-muted);margin:0}
 
 @container (max-width:1150px) {
   .os-schedule {gap:16px;grid-template-columns:minmax(0,1fr) minmax(230px,260px)}
@@ -1155,44 +866,73 @@ details.os-concept-excerpt>summary {cursor:pointer;font-weight:600;color:var(--o
   .os-class-meta:last-child {display:none}
 }
 
-/* 总结笔记：沿用现有系统蓝与玻璃令牌。 */
-.os-summary-toolbar {display:flex;flex-wrap:wrap;gap:10px;padding:18px 22px;border-bottom:1px solid var(--os-line);flex:none}
+/* 总结笔记：左栏选课程，右栏是一叠笔记卡。每张卡 = 日期块 + 时间地点 + 摘要 + 本节小节 + 进入阅读。
+   摘要区至少留两行高：还没写摘要的笔记显示虚线待补位，卡片高度不因有无摘要跳动。 */
 .os-summary-panel>.os-panel-head[hidden] {display:none}
+.os-summary-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:16px 22px;border-bottom:1px solid var(--os-line);flex:none}
 .os-summary-toolbar input[type=search] {flex:1 1 180px}
-.os-summary-toolbar select {flex:0 1 190px}
-.os-summary-toolbar input[type=date] {flex:0 1 150px}
-.os-summary-panel>.os-panel-body {display:grid;grid-template-columns:minmax(220px,3fr) minmax(0,7fr);padding:0;overflow:hidden;scrollbar-gutter:auto}
+.os-summary-toolbar input[type=date] {flex:0 1 160px}
+.os-root .os-summary-clear[hidden] {display:none}
+.os-summary-panel>.os-panel-body {display:grid;grid-template-columns:minmax(210px,3fr) minmax(0,7fr);padding:0;overflow:hidden;scrollbar-gutter:auto}
 .os-summary-list,.os-summary-detail {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0}
-.os-summary-list {border-right:1px solid var(--os-line);padding:12px}
-.os-root .os-summary-date {font-size:var(--fs-meta);font-weight:500;color:var(--os-muted);padding:14px 12px 8px;letter-spacing:.5px}
-.os-root .os-summary-row {display:flex;flex-direction:column;align-items:stretch;gap:6px;width:100%;height:auto;text-align:left;white-space:normal;padding:14px 12px;margin:2px 0;border:1px solid transparent;border-radius:8px;background:transparent;box-shadow:none;color:var(--os-body)}
-.os-root .os-summary-row:hover {background:var(--os-fill)}
-.os-root .os-summary-row.is-active {background:var(--os-glass);border-color:var(--os-line);box-shadow:inset 3px 0 var(--os-accent)}
-.os-summary-row strong {font-size:var(--fs-body);font-weight:600;overflow-wrap:anywhere}
-.os-summary-excerpt {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--os-muted);font-size:var(--fs-meta);line-height:1.7;overflow-wrap:anywhere}
-.os-summary-subtitle {font-size:var(--fs-meta);color:var(--os-muted)}
-.os-summary-detail {background:var(--os-glass);padding:28px clamp(20px,3cqw,48px)}
-.os-root .os-summary-heading {padding-bottom:22px;margin-bottom:24px;border-bottom:1px solid var(--os-line)}
-.os-root .os-summary-heading h2 {font-size:clamp(20px,2cqw,28px);line-height:1.5;margin:8px 0 12px;overflow-wrap:anywhere}
-.os-summary-markdown {line-height:1.9;font-size:15px;overflow-wrap:anywhere;user-select:text}
-.os-root .os-summary-markdown p {margin:0 0 1em}
-.os-root .os-summary-markdown :is(h1,h2,h3,h4) {margin:1.4em 0 .6em;line-height:1.5}
-.os-root .os-summary-markdown h1 {font-size:1.6em}
-.os-root .os-summary-markdown h2 {font-size:1.3em}
-.os-summary-markdown img {max-width:100%;height:auto}
-.os-summary-markdown :is(pre,table,.math-block) {max-width:100%;overflow-x:auto}
-.os-summary-markdown.is-raw {white-space:pre-wrap}
+.os-summary-list {border-right:1px solid var(--os-line);padding:14px 12px}
+.os-root .os-summary-list-title {font-size:var(--fs-meta);font-weight:600;letter-spacing:.12em;color:var(--os-muted);margin:6px 12px 10px}
+.os-root .os-summary-course {display:flex;flex-direction:column;align-items:stretch;gap:4px;width:100%;height:auto;text-align:left;white-space:normal;padding:12px 14px;margin:2px 0;border:0;border-radius:var(--os-r-inner);background:transparent;box-shadow:none;color:var(--os-body)}
+.os-root .os-summary-course:hover {background:var(--os-fill)}
+.os-root .os-summary-course.is-active {background:var(--os-paper);box-shadow:0 0 0 .5px var(--os-glass-rim),0 1px 3px rgba(0,0,0,.06)}
+.os-summary-course strong {font-size:var(--fs-body);font-weight:600;color:var(--os-ink);overflow-wrap:anywhere}
+.os-summary-course.is-active strong {color:var(--os-accent)}
+.os-summary-course-meta {font-size:var(--fs-meta);color:var(--os-muted)}
+.os-summary-detail {background:var(--os-glass);padding:26px clamp(18px,3cqw,44px) 32px}
+.os-root .os-summary-directory-head {margin-bottom:18px}
+.os-root .os-summary-directory-head h2 {font-family:var(--os-display);font-size:clamp(20px,2cqw,26px);font-weight:650;line-height:1.35;color:var(--os-ink);overflow-wrap:anywhere}
+.os-root .os-summary-directory-meta {font-size:var(--fs-meta);color:var(--os-muted)}
+.os-summary-directory-bar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;margin-top:6px}
+.os-root .os-summary-order {height:auto;padding:4px 10px;font-size:var(--fs-meta);font-variant-numeric:tabular-nums;white-space:nowrap}
+.os-summary-notes {display:flex;flex-direction:column;gap:12px}
+.os-summary-row {display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:start;gap:0 20px;padding:16px 18px;
+  border-radius:var(--os-r-inner);background:var(--os-paper);box-shadow:0 0 0 .5px var(--os-glass-rim),0 1px 2px rgba(0,0,0,.04);
+  cursor:pointer;overflow-wrap:anywhere;transition:box-shadow .18s var(--os-ease),transform .18s var(--os-ease)}
+.os-summary-row:hover {box-shadow:0 0 0 1px var(--os-accent),0 6px 18px rgba(0,0,0,.08)}
+.os-summary-row.is-active {box-shadow:0 0 0 1.5px var(--os-accent)}
+.os-summary-when {display:flex;flex-direction:column;align-items:center;gap:2px;padding:2px 14px 2px 0;border-right:1px solid var(--os-line);align-self:stretch}
+.os-summary-day {font-family:var(--os-display);font-size:26px;font-weight:650;line-height:1.1;color:var(--os-ink);font-variant-numeric:tabular-nums}
+.os-summary-month {font-size:var(--fs-meta);color:var(--os-muted);white-space:nowrap}
+.os-summary-day+.os-summary-month {margin-top:2px}
+.os-summary-main {display:flex;flex-direction:column;gap:8px;min-width:0}
+.os-summary-note-date {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:var(--fs-meta);font-weight:600;color:var(--os-muted);font-variant-numeric:tabular-nums}
+.os-summary-badge {padding:1px 8px;border-radius:var(--os-r-pill);background:var(--os-pill-warm-bg);color:var(--os-pill-warm-ink);font-weight:600}
+.os-summary-abstract {min-height:calc(2 * 1.75em);font-size:calc(var(--fs-body) + 1px);line-height:1.75;color:var(--os-ink)}
+/* 摘要随文字自然增高，窄窗口也完整显示约百字的内容。 */
+.os-summary-abstract>p {display:block;overflow-wrap:anywhere}
+.os-summary-abstract strong {font-weight:650}
+.os-summary-abstract code,.os-summary-math {font-family:var(--font-monospace,monospace);font-size:.92em}
+.os-summary-abstract.is-empty {display:flex;flex-direction:column;justify-content:center;gap:2px;padding:8px 12px;border:1px dashed var(--os-line);border-radius:10px;color:var(--os-muted)}
+.os-summary-abstract.is-empty>p:first-child {font-weight:600}
+.os-root .os-summary-hint {font-size:var(--fs-meta);color:var(--os-muted)}
+.os-summary-topics {font-size:var(--fs-meta);color:var(--os-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.os-summary-topics-label {display:inline-block;margin-right:8px;padding:0 6px;border-radius:5px;background:var(--os-fill);color:var(--os-body);font-weight:600}
+.os-root .os-summary-open {align-self:center;min-height:32px;padding:6px 14px;background:transparent;color:var(--os-accent);font-weight:600;white-space:nowrap}
+.os-root .os-summary-open::after {content:" →"}
+.os-root .os-summary-row:hover .os-summary-open {background:var(--os-accent);color:var(--os-accent-ink)}
 .os-summary-back {display:none!important}
+@container (max-width:900px) {
+  .os-summary-row {grid-template-columns:56px minmax(0,1fr);gap:0 16px}
+  .os-root .os-summary-open {grid-column:2;justify-self:start;margin:10px 0 0 -14px}
+}
 @container (max-width:650px) {
   .os-summary-toolbar {gap:6px;padding:10px}
   .os-summary-toolbar input[type=search] {flex-basis:100%;width:100%}
-  .os-summary-toolbar :is(select,input[type=date]) {flex:1 1 100px;width:100px}
+  .os-summary-toolbar input[type=date] {flex:1 1 100px;width:100px}
   .os-summary-panel>.os-panel-body {display:flex}
   .os-summary-list {width:100%;border:0}
   .os-summary-detail {display:none;width:100%;padding:18px}
   .os-summary-body.has-selection .os-summary-list {display:none}
   .os-summary-body.has-selection .os-summary-detail {display:block}
   .os-root .os-summary-back {display:inline-flex!important;margin-bottom:12px}
+  .os-summary-row {grid-template-columns:44px minmax(0,1fr);gap:0 12px;padding:14px}
+  .os-summary-when {padding-right:10px}
+  .os-summary-day {font-size:22px}
 }
 
 /* ---------- 7.4 页头齿轮 ---------- */
@@ -1204,6 +944,15 @@ details.os-concept-excerpt>summary {cursor:pointer;font-weight:600;color:var(--o
 .os-root .os-header-gear .os-icon {display:inline-flex;color:inherit}
 .os-root .os-header-gear svg {width:17px;height:17px}
 .os-root .os-header-gear:hover {color:var(--os-accent-2)}
+/* 同步 WeBeep：图标加字；1280 以下只留图标，和齿轮一样不占宽，让天气挂件留在页头里。 */
+.os-root .os-header-actions .os-header-webeep {display:inline-flex;align-items:center;gap:6px}
+.os-root .os-header-actions .os-header-webeep[hidden] {display:none}
+.os-root .os-header-webeep .os-icon {display:inline-flex;color:inherit}
+.os-root .os-header-webeep svg {width:15px;height:15px}
+.os-root .os-header-webeep.is-running .os-icon {animation:os-spin 1.4s linear infinite}
+@keyframes os-spin {to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce) { .os-root .os-header-webeep.is-running .os-icon {animation:none} }
+@container os-root (max-width:1279px) { .os-root .os-header-webeep-label {display:none} }
 
 /* ---------- 7.4 自编教材 ---------- */
 .os-own-series+.os-own-series {margin-top:18px}
@@ -1225,5 +974,750 @@ details.os-concept-excerpt>summary {cursor:pointer;font-weight:600;color:var(--o
 }
 .os-own-series-next,.os-own-series-note {margin:6px 0 2px;font-size:var(--fs-meta)}
 /* 多了齿轮之后，900px 上下页头那一排放不下天气 + 两个按钮 + 齿轮，换行会把「新任务」挤到第二行、
-   压在天气底下。页头挂件在的宽度里不换行，让天气先收窄（它自己 min-width:0、元信息带省略号）。 */
-@container (min-width:801px) { .os-root .os-header-actions {flex-wrap:nowrap} .os-root .os-header-actions>.os-button {flex:none} }
+   压在天气底下。页头挂件在的宽度里不换行。
+   7.6.4：那时的做法是「让天气先收窄」，而右上角这一组又被 flex-basis 46% 卡着宽度——7.5.7 多了
+   「同步 WeBeep」之后，1440 宽的窗口里天气那行就截成「大致晴朗 · 米…」，到 900 宽胶囊还压到按钮上。
+   现在这一组按内容定宽，天气胶囊不收缩；让位的是左边标题那一侧（页标题很短，状态行本来就能折行）。 */
+@container (min-width:801px) {
+  .os-root .os-header-actions {flex-wrap:nowrap;flex:0 0 auto}
+  .os-root .os-header-actions>.os-button {flex:none}
+  .os-root .os-widgets-header {flex:none}
+}
+
+/* ===== 行动页（行动模块重构方案 · 三）=====
+   三块：列表栏 · 按日期分组的任务 · 任务卡。只用已有令牌，一个控件一种样子：
+   列表栏是总结笔记左栏那种行；分组头吸顶；行是两行（标题、药丸），左缘 3px 课程色；
+   任务卡的块是 --os-fill 填充、无描边。≥1280 三块并排；650–1280 卡从右侧滑出、列表栏收成下拉；<650 一栏、卡全屏。 */
+.os-actions-panel>.os-panel-head[hidden] {display:none}
+.os-root .os-actions {position:relative;display:grid;grid-template-columns:200px minmax(0,1fr);padding:0;overflow:hidden;scrollbar-gutter:auto}
+.os-root .os-actions.has-card {grid-template-columns:200px minmax(0,1fr) minmax(320px,380px)}
+
+.os-action-lists {display:flex;flex-direction:column;gap:2px;min-height:0;overflow:auto;padding:16px 10px;border-right:1px solid var(--os-line);scrollbar-width:thin}
+.os-root .os-action-list {display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:34px;padding:6px 12px;border-radius:var(--os-r-inner);background:transparent;color:var(--os-body);text-align:left;font-weight:550;box-shadow:none}
+.os-root .os-action-list:hover {background:var(--os-fill)}
+.os-root .os-action-list.is-active {background:var(--os-paper);color:var(--os-accent);box-shadow:0 0 0 .5px var(--os-glass-rim),0 1px 3px rgba(0,0,0,.06)}
+.os-action-list-label {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-root .os-action-lists-title {margin:16px 12px 4px;font-size:var(--fs-meta);font-weight:600;letter-spacing:.08em;color:var(--os-body)}
+.os-dot {flex:none;width:8px;height:8px;border-radius:50%;background:var(--c-edge,var(--os-accent))}
+
+.os-action-main {display:flex;flex-direction:column;min-width:0;min-height:0}
+.os-action-bar {display:flex;align-items:center;gap:10px;padding:14px 22px 8px;flex:none}
+.os-root .os-action-title {display:flex;align-items:center;gap:8px;margin:0;min-width:0;font-family:var(--os-display);font-size:var(--fs-title);font-weight:650;color:var(--os-ink)}
+.os-root .os-action-title>span:last-child {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-root .os-action-picker {display:none;flex:0 1 220px}
+.os-action-tools {display:flex;align-items:center;gap:6px;margin-left:auto;min-width:0}
+.os-root .os-action-search {width:min(260px,40cqw)}
+.os-root .os-action-search[hidden] {display:none}
+.os-root .os-action-search-toggle {min-height:32px;width:32px;padding:0;display:grid;place-items:center}
+.os-root .os-action-search-toggle .os-icon {color:var(--os-accent)}
+
+.os-quick-add {display:flex;flex-direction:column;gap:6px;padding:4px 22px 10px;flex:none;max-width:calc(760px + 44px)}
+.os-root .os-quick-input {width:100%;font-size:calc(var(--fs-body) + 1px)}
+.os-quick-preview {display:flex;flex-wrap:wrap;gap:6px}
+.os-quick-preview[hidden] {display:none}
+.os-root .os-quick-preview .os-pill {cursor:pointer}
+
+.os-action-groups {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 22px 24px;scrollbar-width:thin}
+.os-action-group {max-width:760px}
+.os-root .os-action-group-head {position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:8px;margin:0;padding:12px 0 6px;
+  font-size:var(--fs-meta);font-weight:650;letter-spacing:.04em;color:var(--os-body);
+  background:linear-gradient(var(--os-glass),var(--os-glass));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.os-root .os-action-group.is-overdue>.os-action-group-head {color:var(--os-danger)}
+.os-action-group-day {font-family:var(--os-display);font-size:18px;font-weight:650;line-height:1;color:var(--os-ink);font-variant-numeric:tabular-nums}
+.os-action-empty {max-width:760px;padding:28px 0;color:var(--os-body)}
+.os-root .os-action-empty>p:first-child {font-size:var(--fs-title);font-weight:600;color:var(--os-ink);margin:0 0 4px}
+.os-root .os-action-empty-hint {margin:0 0 8px;font-size:var(--fs-body);color:var(--os-body)}
+.os-action-empty .os-button {margin-left:-12px}
+
+/* 任务行：整行就是按钮，没有只能悬停才出现的东西。 */
+.os-trow {position:relative;display:flex;align-items:flex-start;gap:8px;padding:7px 10px 7px 6px;border-radius:12px;cursor:pointer;
+  border-bottom:.5px solid var(--os-glass-shade);transition:background .16s var(--os-ease),opacity .3s var(--os-ease)}
+.os-trow.has-course {box-shadow:inset 3px 0 0 var(--c-edge)}
+.os-trow:hover {background:var(--os-fill)}
+.os-trow.is-selected {background:var(--os-fill);box-shadow:inset 3px 0 0 var(--c-edge,var(--os-accent)),0 0 0 1.5px var(--os-accent)}
+.os-root .os-trow:focus-visible {outline:2px solid var(--os-accent);outline-offset:-2px}
+.os-root .os-trow-check {flex:none;position:relative;width:32px;height:32px;min-height:32px;margin:-4px 0;padding:0;border:0;border-radius:50%;background:transparent;box-shadow:none;cursor:pointer}
+.os-trow-check::before {content:"";position:absolute;inset:6px;border-radius:50%;border:1.5px solid var(--os-body);transition:background .2s var(--os-ease),border-color .2s var(--os-ease)}
+.os-trow-check:hover::before {border-color:var(--os-accent)}
+.os-trow-check::after {content:"";position:absolute;left:13px;top:9px;width:5px;height:10px;border:solid var(--os-accent-ink);border-width:0 2px 2px 0;transform:rotate(45deg);opacity:0}
+.os-trow.is-completing .os-trow-check::before,.os-trow.is-done .os-trow-check::before {background:var(--os-accent);border-color:var(--os-accent)}
+.os-trow.is-completing .os-trow-check::after,.os-trow.is-done .os-trow-check::after {opacity:1}
+.os-trow.is-completing .os-trow-text,.os-trow.is-done .os-trow-text {text-decoration:line-through;color:var(--os-body)}
+.os-trow.is-completing {opacity:.62}
+.os-trow.is-deleted .os-trow-check::before {border-style:dashed}
+.os-trow-main {flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding-top:1px}
+.os-trow-title {font-size:var(--fs-body);line-height:1.5;color:var(--os-ink);overflow-wrap:anywhere}
+.os-trow-flag {margin-right:6px;font-weight:800;color:var(--os-danger)}
+.os-trow-pills {display:flex;flex-wrap:wrap;gap:4px}
+
+/* 药丸：是什么（课程色）、什么属性（中性）、有什么问题（alert）。 */
+.os-root .os-pill {display:inline-flex;align-items:center;max-width:220px;height:20px;min-height:20px;padding:0 9px;border:0;border-radius:var(--os-r-pill);
+  font-size:11px;font-weight:600;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;
+  background:var(--os-pill-green-bg);color:var(--os-pill-green-ink);box-shadow:none}
+.os-root .os-pill.is-course {background:var(--c-bg,var(--os-pill-green-bg));color:var(--c-ink,var(--os-pill-green-ink))}
+.os-root .os-pill.is-alert {background:var(--os-pill-alert-bg);color:var(--os-pill-alert-ink)}
+.os-root .os-pill.is-warm {background:var(--os-pill-warm-bg);color:var(--os-pill-warm-ink)}
+.os-root .os-pill.is-quiet {background:var(--os-fill);color:var(--os-body)}
+.os-root button.os-pill {cursor:pointer}
+.os-root .os-pill.is-source {background:var(--os-fill);color:var(--os-accent)}
+.os-root .os-pill.is-source:hover {background:var(--os-soft)}
+
+/* 任务卡。 */
+.os-task-card-host {min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;border-left:1px solid var(--os-line);background:var(--os-glass);scrollbar-width:thin}
+.os-actions:not(.has-card)>.os-task-card-host {display:none}
+.os-task-card {display:flex;flex-direction:column;gap:12px;padding:10px 18px 22px;overflow-wrap:anywhere}
+.os-task-card[class*=" is-c"] {box-shadow:inset 0 3px 0 var(--c-edge)}
+.os-card-head {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.os-root .os-card-where {margin:0;font-size:var(--fs-meta);font-weight:600;color:var(--os-body)}
+.os-root .os-card-close {min-height:32px;width:32px;padding:0;font-size:20px;line-height:1;color:var(--os-body)}
+.os-root .os-card-title {width:100%;min-height:0;padding:4px 0;border:0;border-radius:0;background:transparent;resize:none;overflow:hidden;
+  font-family:var(--os-display);font-size:calc(var(--fs-title) + 3px);font-weight:650;line-height:1.35;color:var(--os-ink);box-shadow:none}
+.os-root .os-card-title:focus-visible {outline:0;box-shadow:0 2px 0 var(--os-accent)}
+.os-root .os-card-status {margin:-6px 0 0;font-size:var(--fs-meta);color:var(--os-body)}
+.os-card-status:empty {display:none}
+.os-card-conflict {display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-radius:var(--os-r-inner);background:var(--os-pill-warm-bg);color:var(--os-pill-warm-ink);font-size:var(--fs-meta);font-weight:600}
+.os-card-conflict[hidden] {display:none}
+.os-card-block {display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:var(--os-r-inner);background:var(--os-fill)}
+.os-card-block:empty {display:none}
+.os-card-row {display:flex;align-items:center;gap:10px;min-width:0;font-size:var(--fs-body);color:var(--os-body)}
+.os-root .os-card-label {flex:none;width:52px;font-size:var(--fs-meta);font-weight:600;color:var(--os-body)}
+.os-card-row>.os-input,.os-card-inline {flex:1;min-width:0}
+.os-card-inline {display:flex;gap:6px}
+.os-card-inline>.os-input {flex:1 1 0;min-width:0}
+.os-root .os-card-block .os-input {min-height:30px;padding:4px 10px;background:var(--os-paper)}
+.os-root .os-card-time {flex:0 1 100px}
+.os-root .os-card-number {flex:0 1 80px;width:80px}
+.os-card-choices {display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}
+.os-root .os-card-choice {min-height:28px;padding:3px 10px;background:var(--os-paper);color:var(--os-ink);font-size:var(--fs-meta);font-weight:600}
+.os-root .os-card-choice.is-active,.os-root .os-card-block .os-card-date.is-active {background:var(--os-accent);color:var(--os-accent-ink)}
+.os-root .os-card-block .os-card-date {flex:0 1 128px;min-height:28px;font-size:var(--fs-meta)}
+.os-card-hidden {display:none}
+.os-root .os-card-note {margin:0;font-size:var(--fs-meta);color:var(--os-body)}
+.os-root .os-card-notes {width:100%;min-height:52px;resize:vertical}
+.os-card-steps {display:flex;flex-direction:column;gap:4px}
+.os-card-step {display:flex;align-items:center;gap:8px;font-size:var(--fs-body);color:var(--os-ink)}
+.os-card-step>span {flex:1;min-width:0}
+.os-card-step input[type=checkbox] {accent-color:var(--os-accent);width:16px;height:16px}
+.os-root .os-card-step-remove {min-height:24px;width:24px;padding:0;color:var(--os-body)}
+.os-root .os-card-step-new {min-height:30px;background:transparent;padding-left:0}
+.os-card-add {display:flex;flex-direction:column;gap:6px}
+.os-card-add[hidden] {display:none}
+.os-root .os-card-more {align-self:flex-start;margin-left:-12px}
+.os-card-more-list {display:flex;flex-wrap:wrap;gap:4px}
+.os-card-more-list[hidden] {display:none}
+.os-root .os-card-chip {min-height:28px;padding:3px 10px;background:var(--os-fill);color:var(--os-accent);font-size:var(--fs-meta);font-weight:600}
+.os-card-actions {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.os-root .os-card-source-path {flex-basis:100%;font-size:var(--fs-meta);color:var(--os-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-root .os-card-focus {margin:-4px 0 0;font-size:var(--fs-meta);font-weight:600;color:var(--os-body)}
+.os-card-focus[hidden] {display:none}
+.os-card-danger {margin-top:6px;padding-top:10px;border-top:.5px solid var(--os-glass-shade)}
+.os-root .os-card-danger .os-button {margin-left:-12px}
+
+@container os-root (max-width:1279px) {
+  .os-root .os-actions,.os-root .os-actions.has-card {grid-template-columns:minmax(0,1fr)}
+  .os-action-lists {display:none}
+  .os-root .os-action-picker {display:block}
+  .os-root .os-action-title {display:none}
+  .os-task-card-host {position:absolute;top:0;right:0;bottom:0;z-index:3;width:min(400px,92%);box-shadow:-12px 0 30px rgba(0,0,0,.12);background:var(--os-paper)}
+  .os-actions.has-card>.os-task-card-host {animation:os-card-in .28s var(--os-ease)}
+}
+@container os-root (max-width:649px) {
+  .os-action-bar,.os-quick-add {padding-left:14px;padding-right:14px}
+  .os-action-groups {padding:0 10px 20px}
+  .os-task-card-host {width:100%;border-left:0}
+}
+@keyframes os-card-in {from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.os-trow,.os-trow-check::before{transition:none}.os-actions.has-card>.os-task-card-host{animation:none}}
+
+/* 行动页 · 项目头（行动模块重构方案 · 二「项目」）：列表上方一块，目标、下一步、截止原地改；「···」里是改名、新建、归档、删除。 */
+.os-project-head {display:flex;flex-direction:column;gap:8px;max-width:760px;margin:0 22px 8px;flex:none}
+.os-project-head-top {display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:32px}
+.os-project-head-actions {display:flex;align-items:center;gap:2px;margin-left:auto}
+.os-root .os-project-more {min-height:32px;padding:4px 12px;letter-spacing:2px}
+.os-root .os-project-own {display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px;font-size:var(--fs-body);color:var(--os-body)}
+.os-project-menu {display:flex;flex-wrap:wrap;gap:4px;padding:6px;border-radius:var(--os-r-inner);background:var(--os-fill)}
+.os-project-menu[hidden] {display:none}
+.os-root .os-project-menu .os-button {min-height:30px;padding:4px 12px}
+.os-root .os-project-fields .os-card-label {width:48px}
+.os-root .os-action-new-project,.os-root .os-action-archive {align-self:flex-start;min-height:30px;margin:2px 0 0 2px;padding:4px 12px;font-size:var(--fs-meta)}
+.os-root .os-action-list.is-empty {color:var(--os-body);font-weight:450}
+
+@container os-root (max-width:649px) {.os-project-head {margin:0 14px 8px}}
+
+/* ===== 学习页（学习页重构方案 · 7.5.4）=====
+   课程：列表栏 + 主区，构图照行动页——列表栏的行、主区标题、窄窗口的下拉直接用 .os-action-*，
+   所以 1280 以下列表栏收成下拉这条也跟着行动页走。主区是总览表，或一门课的课程主页（页头 + 五块）。
+   书架：一栏，按课分组，文件夹折叠。只用已有令牌；块是 --os-fill 填充、无描边。 */
+.os-learn-panel>.os-panel-head[hidden] {display:none}
+.os-root .os-learn {display:grid;grid-template-columns:200px minmax(0,1fr);padding:0;overflow:hidden;scrollbar-gutter:auto}
+/* Obsidian 的 button 默认把内容居中；列表栏的行、「下学期」都要贴左。原来「下学期」写死 calc(100% - 12px) 宽，加上两边 12px 外边距比栏宽多出 12px，列表栏底下冒出横向滚动条。 */
+.os-learn-lists {overflow-x:hidden}
+.os-root .os-learn-later-toggle {display:flex;align-items:center;justify-content:flex-start;align-self:stretch;width:auto;min-height:28px;padding:0;border:0;background:transparent;box-shadow:none;text-align:left;cursor:pointer}
+.os-root .os-learn-later-toggle:hover {color:var(--os-accent)}
+.os-learn-main {display:flex;flex-direction:column;min-width:0;min-height:0}
+.os-root .os-learn-bar .os-action-tools .os-button {min-height:30px;padding:4px 10px;font-size:var(--fs-meta);white-space:nowrap}
+.os-root .os-learn-bar .os-action-tools {flex:none}
+.os-root .os-learn-id {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--fs-meta);letter-spacing:.04em;color:var(--os-body)}
+.os-learn-scroll {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 22px 24px;scrollbar-width:thin}
+.os-root .os-learn-scroll:focus-visible {outline:0}
+
+/* 总览：一门课一行，列对齐；窄了每行变成一小块，列名写在读数前面。 */
+.os-learn-table {display:flex;flex-direction:column;max-width:1100px}
+.os-learn-thead,.os-learn-row {display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(120px,1.1fr) minmax(130px,1.1fr) minmax(110px,1fr) 72px 64px 64px;align-items:center;gap:12px;padding:0 12px}
+.os-learn-thead {padding-top:4px;padding-bottom:6px;font-size:var(--fs-meta);font-weight:600;letter-spacing:.04em;color:var(--os-body)}
+.os-learn-row {min-height:54px;border-radius:12px;border-bottom:.5px solid var(--os-glass-shade);cursor:pointer;
+  box-shadow:inset 3px 0 0 var(--c-edge,transparent);transition:background .16s var(--os-ease)}
+.os-learn-row:hover {background:var(--os-fill)}
+.os-root .os-learn-row:focus-visible {outline:2px solid var(--os-accent);outline-offset:-2px}
+.os-learn-cell {display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;
+  font-size:var(--fs-body);color:var(--os-ink);font-variant-numeric:tabular-nums}
+.os-learn-cell.is-name strong {min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.os-learn-cell.is-none {color:var(--os-body)}
+.os-learn-cell.is-alert {color:var(--os-pill-alert-ink);font-weight:650}
+.os-learn-cell.is-mastery {flex-direction:column;align-items:stretch;gap:4px}
+.os-root .os-learn-mastery {margin:0;height:6px}
+.os-learn-weak {font-size:var(--fs-meta);font-weight:600;color:var(--os-pill-warm-ink)}
+.os-root .os-learn-later {max-width:1100px;margin:14px 12px 0;font-size:var(--fs-meta);color:var(--os-body)}
+
+/* 课程主页 · 页头 */
+.os-learn-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;max-width:1100px;padding:2px 0 14px}
+.os-learn-facts {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.os-root .os-learn-facts .os-pill {height:26px;min-height:26px;max-width:none;padding:0 12px;font-size:var(--fs-meta)}
+.os-root .os-learn-fact-button {min-height:26px;padding:2px 12px;font-size:var(--fs-meta)}
+.os-learn-next {display:flex;align-items:center;gap:10px;flex:1 1 320px;min-width:0}
+.os-root .os-learn-next>.os-input {flex:1;min-width:0;min-height:32px;padding:5px 12px}
+.os-root .os-learn-next .os-card-status {flex:none;margin:0;white-space:nowrap}
+.os-root .os-learn-next .os-card-label {width:auto}
+
+/* 课程主页 · 五块 */
+.os-learn-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:1100px}
+.os-learn-block {display:flex;flex-direction:column;gap:8px;min-width:0;padding:14px 16px;border-radius:var(--os-r-inner);background:var(--os-fill)}
+.os-learn-block.is-wide {grid-column:1 / -1}
+.os-learn-block-head {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;flex:none}
+.os-learn-block-tools {display:flex;align-items:center;gap:2px;min-width:0}
+.os-learn-block-body {display:flex;flex-direction:column;gap:8px;min-width:0}
+/* 一屏布局里放不下、被 fitBlocks 收起的行。行本身多是 display:flex，压过 hidden 属性，这里要硬写。 */
+.os-root [data-fit]>[hidden] {display:none!important}
+/* 需巩固的概念一枚一枚排成一行行，其余内容各占一整行。 */
+.os-learn-block.is-map .os-learn-block-body {flex-direction:row;flex-wrap:wrap;align-content:flex-start;gap:8px 6px}
+.os-learn-block.is-map .os-learn-block-body>:not(.os-learn-weak-chip) {flex:0 0 100%}
+.os-root .os-learn-weak-chip {height:28px;min-height:28px;max-width:100%;padding:0 12px;font-size:var(--fs-meta)}
+.os-root .os-learn-block-head h3 {margin:0;font-size:var(--fs-body);font-weight:650;letter-spacing:.02em;color:var(--os-ink)}
+.os-root .os-learn-more {min-height:28px;padding:2px 10px;font-size:var(--fs-meta)}
+.os-root .os-learn-inline {align-self:flex-start;min-height:28px;margin-left:-10px;padding:2px 10px;font-size:var(--fs-meta)}
+.os-root .os-learn-inline.os-primary {margin-left:0;padding:4px 16px}
+.os-root .os-learn-empty {margin:0;font-weight:600;color:var(--os-ink)}
+.os-root .os-learn-hint {margin:0;font-size:var(--fs-meta);line-height:1.5;color:var(--os-body)}
+.os-root .os-learn-sub {margin:6px 0 0;font-size:var(--fs-meta);font-weight:650;letter-spacing:.04em;color:var(--os-body)}
+.os-root .os-learn-wait {margin:0;font-size:var(--fs-meta);color:var(--os-pill-warm-ink)}
+
+.os-root .os-learn-note {display:flex;align-items:center;gap:12px;width:100%;height:auto;min-height:0;padding:6px 6px;border:0;border-radius:10px;
+  border-bottom:.5px solid var(--os-glass-shade);background:transparent;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.os-root .os-learn-note:last-child {border-bottom:0}
+.os-root .os-learn-note:hover {background:var(--os-paper)}
+.os-root .os-learn-note:focus-visible {outline:2px solid var(--os-accent);outline-offset:-2px}
+.os-learn-date {flex:none;display:flex;flex-direction:column;align-items:center;width:54px}
+.os-learn-date b {font-family:var(--os-display);font-size:20px;font-weight:650;line-height:1.15;color:var(--os-ink);font-variant-numeric:tabular-nums}
+.os-learn-date small {font-size:11px;white-space:nowrap;color:var(--os-body)}
+.os-learn-note-main {flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.os-learn-note-meta {display:flex;align-items:center;gap:8px;font-size:var(--fs-meta);color:var(--os-body)}
+
+.os-root .os-learn-legend {display:flex;flex-wrap:wrap;gap:4px 14px;margin:2px 0 0;font-size:var(--fs-meta);color:var(--os-body);font-variant-numeric:tabular-nums}
+.os-learn-legend>span {display:inline-flex;align-items:center;gap:5px}
+.os-learn-legend i {width:8px;height:8px;border-radius:2px;background:var(--os-glass-recess)}
+.os-learn-legend .is-applied i {background:var(--os-accent)}
+.os-learn-legend .is-understood i {background:var(--os-accent-2)}
+.os-learn-legend .is-review i {background:var(--os-pill-warm-ink)}
+.os-learn-legend .is-unknown i {background:transparent;box-shadow:inset 0 0 0 1.5px var(--os-body)}
+.os-learn-chips {display:flex;flex-wrap:wrap;gap:6px}
+.os-root .os-learn-chips .os-pill {height:28px;min-height:28px;max-width:100%;padding:0 12px;font-size:var(--fs-meta)}
+.os-root .os-learn-quiz {margin:0;font-weight:600;color:var(--os-ink);font-variant-numeric:tabular-nums}
+
+.os-learn-tasks {gap:0}
+.os-learn-add {flex:none}
+.os-learn-tasks .os-trow:hover {background:var(--os-paper)}
+.os-root .os-learn-add .os-input {width:100%;background:var(--os-paper)}
+
+.os-root .os-learn-block .os-file-row {padding:4px 0;gap:4px}
+.os-root .os-learn-block .os-file-row>.os-button {min-height:30px;padding:4px 10px}
+.os-root .os-learn-meta {margin:2px 0 0;font-size:var(--fs-meta);color:var(--os-body);overflow-wrap:anywhere}
+.os-root .os-learn-own {margin-left:8px;vertical-align:1px}
+.os-learn-none {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.os-learn-folders {display:flex;flex-wrap:wrap;gap:6px}
+.os-root .os-learn-folder {display:inline-flex;align-items:center;gap:8px;min-height:30px;padding:3px 12px;border:0;border-radius:var(--os-r-pill);
+  background:var(--os-paper);color:var(--os-ink);font-size:var(--fs-meta);font-weight:600;box-shadow:0 0 0 .5px var(--os-glass-rim)}
+.os-root .os-learn-folder:hover {color:var(--os-accent)}
+.os-root .os-learn-folder.is-open {color:var(--os-accent);box-shadow:none;background:transparent}
+.os-learn-folder-count {font-weight:500;color:var(--os-body);font-variant-numeric:tabular-nums}
+
+/* 页头「← 课名」：从课程主页跳过来的那一页才有。 */
+.os-root .os-course-return {min-height:26px;padding:2px 12px;font-size:var(--fs-meta);font-weight:600}
+.os-root .os-course-return[hidden] {display:none}
+
+/* 书架 */
+.os-shelf-section {max-width:1000px;margin:0 0 20px}
+.os-shelf-course {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.os-root .os-shelf-title {display:flex;align-items:center;gap:8px;margin:8px 0 4px;font-size:var(--fs-body);font-weight:650;color:var(--os-ink)}
+.os-shelf-group {border-bottom:.5px solid var(--os-glass-shade)}
+.os-shelf-group>summary {display:flex;align-items:center;gap:10px;min-height:38px;padding:4px 8px;border-radius:8px;cursor:pointer;
+  font-size:var(--fs-body);font-weight:550;color:var(--os-ink)}
+.os-shelf-group>summary::-webkit-details-marker {display:none}
+.os-shelf-group>summary::before {content:"";flex:none;width:6px;height:6px;margin:0 2px 0 2px;border:solid var(--os-body);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .16s var(--os-ease)}
+.os-shelf-group[open]>summary::before {transform:rotate(45deg)}
+.os-shelf-group>summary:hover {background:var(--os-fill)}
+.os-root .os-shelf-group>summary:focus-visible {outline:2px solid var(--os-accent);outline-offset:-2px}
+.os-shelf-count {font-size:var(--fs-meta);font-weight:500;color:var(--os-body);font-variant-numeric:tabular-nums}
+.os-shelf-list {padding:0 0 6px 22px}
+/* 书架和课程页同一个列表栏；选一门课，主区是这门课的资料索引 md 原样渲染。
+   Obsidian 的标题字号是给整篇笔记的，这里收小：二级是学年，三级是 01 课件这类，四级是一次习题课。 */
+.os-root .os-shelf-search {flex:0 1 240px;min-width:120px}
+/* 书架页头比课程页多一个搜索框和三个按钮：放不下就折行，别把窄窗口的下拉挤没。 */
+.os-root .os-shelf-panel .os-learn-bar {flex-wrap:wrap;row-gap:8px}
+.os-root .os-shelf-panel .os-learn-bar .os-action-tools {flex:1 1 auto;flex-wrap:wrap;justify-content:flex-end;min-width:0}
+.os-root .os-shelf-panel .os-action-picker {flex:1 1 180px;min-width:150px}
+@container os-root (max-width:649px) {
+  .os-root .os-shelf-panel .os-learn-bar .os-action-tools {justify-content:flex-start}
+  .os-root .os-shelf-search {flex:1 1 100%}
+}
+.os-shelf-scroll {padding-top:4px}
+.os-root .os-shelf-hidden {margin:0 0 8px}
+.os-root .os-shelf-md {max-width:1000px;padding:0 0 12px;font-size:calc(var(--fs-body) + 1px);line-height:1.65;color:var(--os-ink);user-select:text}
+.os-root .os-shelf-md>:first-child {margin-top:0}
+.os-root .os-shelf-md :is(h2,h3,h4) {margin:18px 0 4px;line-height:1.35;color:var(--os-ink);scroll-margin-top:8px}
+.os-root .os-shelf-md h2 {padding-bottom:4px;border-bottom:.5px solid var(--os-glass-shade);font-size:var(--fs-title);font-weight:700}
+.os-root .os-shelf-md h3 {font-size:calc(var(--fs-body) + 1px);font-weight:700}
+.os-root .os-shelf-md h4 {margin-top:12px;font-size:var(--fs-body);font-weight:650;color:var(--os-body)}
+.os-root .os-shelf-md p {margin:4px 0}
+.os-root .os-shelf-md ul {margin:2px 0 6px;padding-left:20px}
+.os-root .os-shelf-md li {margin:1px 0}
+/* 正文里的链接是常规字重，--os-accent 压在最清透的玻璃上不够 4.5，用深一档的。 */
+.os-root .os-shelf-md a {color:var(--os-accent-hover);text-decoration:none}
+.os-root .os-shelf-md a:hover {text-decoration:underline}
+.os-root .os-shelf-md code {font-size:.9em}
+.os-shelf-progress {margin-left:8px;font-size:var(--fs-meta);font-weight:600;color:var(--os-body);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+@container os-root (max-width:1279px) {
+  .os-root .os-learn {grid-template-columns:minmax(0,1fr)}
+}
+/* 课程主页一屏排完，不滚动：笔记占左边一整列；右边上一行是知识掌握 · 周五自测，按内容高、最多占 46%，
+   剩下的高度都给下一行的作业 · 教材与资料。每块放得下几行显示几行（fitBlocks）。
+   窄于 1100 或矮于 620 时放不下，退回上面那种一两栏、整页滚动的排法。 */
+@container os-root (min-width:1100px) and (min-height:620px) {
+  .os-learn-scroll.is-home {display:flex;flex-direction:column;overflow:hidden;padding-bottom:16px}
+  .os-learn-scroll.is-home>.os-learn-head {flex:none;max-width:none}
+  .os-learn-scroll.is-home>.os-learn-grid {flex:1;min-height:0;max-width:none;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);grid-template-rows:fit-content(46%) minmax(0,1fr);gap:12px}
+  .os-learn-scroll.is-home .os-learn-block {min-height:0;overflow:hidden}
+  .os-learn-scroll.is-home .os-learn-block.is-notes {grid-column:1;grid-row:1 / 3}
+  .os-learn-scroll.is-home .os-learn-block.is-map {grid-column:2;grid-row:1}
+  .os-learn-scroll.is-home .os-learn-block.is-quiz {grid-column:3;grid-row:1}
+  .os-learn-scroll.is-home .os-learn-block.is-tasks {grid-column:2;grid-row:2}
+  .os-learn-scroll.is-home .os-learn-block.is-materials {grid-column:3;grid-row:2}
+  .os-learn-scroll.is-home .os-learn-block-body {flex:1;min-height:0;overflow:hidden}
+}
+@container os-root (max-width:980px) {
+  .os-learn-grid {grid-template-columns:minmax(0,1fr)}
+  .os-learn-thead {display:none}
+  .os-learn-row {grid-template-columns:repeat(3,minmax(0,1fr));row-gap:6px;padding:10px 12px}
+  .os-learn-cell.is-name {grid-column:1 / -1}
+  .os-learn-row .os-learn-cell:not(.is-name)::before {content:attr(data-label);flex:none;font-size:11px;font-weight:600;color:var(--os-body)}
+  .os-learn-cell.is-mastery {flex-direction:row;align-items:center}
+  .os-learn-cell.is-mastery .os-learn-mastery {flex:1;min-width:30px}
+}
+@container os-root (max-width:649px) {
+  .os-learn-scroll {padding:0 12px 20px}
+  .os-learn-row {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .os-learn-block {padding:12px}
+  .os-shelf-list {padding-left:8px}
+}
+@media(prefers-reduced-motion:reduce){.os-learn-row,.os-shelf-group>summary::before{transition:none}}
+
+/* ---------- 今日页（7.5.5，今日页重构方案） ----------
+   一张玻璃底，和行动页、学习页同一个外壳（panel 头藏起来，padding 在底里）。
+   左边主区：此刻一条通栏，下面「今天的课」「还欠什么」并排；右边专注栏：专注、继续、今天。
+   块是填充底、无描边、--os-r-inner；行的左缘 3px 课程色；次要字一律 --os-body。
+   1280 以下专注栏挪到此刻下面横排成一行；650 以下一栏竖排，按此刻、课、欠、专注、继续的顺序整页滚。 */
+.os-today-panel>.os-panel-head[hidden] {display:none}
+.os-root .os-today {display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,300px);gap:14px;padding:16px;overflow:hidden;scrollbar-gutter:auto}
+.os-root .os-today:focus-visible {outline:0}
+.os-today-main {display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0}
+.os-today-pair {flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.os-today-side {display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.os-today-block {display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0;overflow:hidden;padding:14px 16px;border-radius:var(--os-r-inner);background:var(--os-fill)}
+.os-today-block.is-continue,.os-today-block.is-numbers {flex:none}
+.os-today-block-head {display:flex;align-items:center;gap:8px;min-height:28px;flex:none}
+.os-root .os-today-block-head h3 {margin:0;font-size:var(--fs-body);font-weight:650;letter-spacing:.02em;color:var(--os-ink)}
+.os-today-more-count {font-size:var(--fs-meta);color:var(--os-body);white-space:nowrap}
+.os-today-block-tools {display:flex;align-items:center;gap:2px;margin-left:auto;min-width:0}
+.os-root .os-today-link {min-height:28px;padding:2px 10px;font-size:var(--fs-meta)}
+.os-today-block-body {flex:1;min-height:0;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.os-today-block.is-continue .os-today-block-body,.os-today-block.is-numbers .os-today-block-body {flex:none}
+
+/* 此刻：全页唯一的大字，唯一的实心按钮在它右边（专注栏的「开始专注」是第二个）。左缘 4px 是这件事所属课程的颜色。 */
+.os-today-now {display:flex;align-items:center;gap:18px;flex:none;min-width:0;padding:16px 18px 16px 22px;border-radius:var(--os-r-inner);
+  background:var(--os-fill);box-shadow:inset 4px 0 0 var(--c-edge,var(--os-accent))}
+.os-today-now-text {flex:1;min-width:0}
+.os-root .os-today-now-kicker {margin:0;font-size:var(--fs-meta);font-weight:600;color:var(--os-body)}
+.os-root .os-today-now-title {margin:3px 0 4px;font-family:var(--os-display);font-size:calc(var(--fs-title) * 1.35);font-weight:600;line-height:1.2;
+  letter-spacing:-.2px;color:var(--os-ink);overflow-wrap:anywhere}
+.os-root .os-today-now-meta {margin:0;font-size:var(--fs-meta);color:var(--os-body);overflow-wrap:anywhere}
+.os-today-now-go {display:flex;align-items:center;gap:10px;flex:none}
+.os-root .os-today-now-action {min-height:38px;padding:0 20px;white-space:nowrap}
+.os-root .os-today-now-link {white-space:nowrap}
+
+/* 行：课、欠账、继续同一种。整行是按钮（role=button）；行里的课名另是一个按钮，进课程主页。 */
+.os-today-row {position:relative;display:flex;align-items:center;gap:12px;flex:none;min-height:44px;padding:7px 10px 7px 14px;border-radius:12px;cursor:pointer}
+.os-today-row[class*=" is-c"] {box-shadow:inset 3px 0 0 var(--c-edge)}
+.os-today-row:hover {background:var(--os-fill)}
+.os-root .os-today-row:focus-visible {outline:2px solid var(--os-accent);outline-offset:-2px}
+.os-today-row.is-now {background:var(--c-bg,var(--os-fill))}
+.os-today-row-time {display:flex;flex-direction:column;flex:none;min-width:44px;line-height:1.15;font-variant-numeric:tabular-nums}
+.os-today-row-time strong {font-size:var(--fs-body);font-weight:650;color:var(--os-ink)}
+.os-today-row-time span {font-size:var(--fs-meta);color:var(--os-body)}
+.os-today-row-main {display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0;line-height:1.3}
+.os-today-row-main>strong {max-width:100%;font-size:var(--fs-body);font-weight:600;color:var(--os-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-today-row-main>span {max-width:100%;font-size:var(--fs-meta);color:var(--os-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-root .os-today-course {display:block;max-width:100%;min-height:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;
+  font:inherit;font-size:var(--fs-body);font-weight:600;color:var(--os-ink);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  text-decoration:underline dotted var(--os-body) 1px;text-underline-offset:3px;cursor:pointer}
+.os-root .os-today-course:hover {background:transparent;color:var(--os-accent)}
+.os-root .os-today-row.is-now :is(.os-today-row-time strong,.os-today-row-time span,.os-today-course,.os-today-row-main>span) {color:var(--c-ink,var(--os-ink))}
+.os-root .os-today-row.is-done :is(.os-today-row-time strong,.os-today-course) {color:var(--os-body);font-weight:500}
+.os-today-row-end {display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.os-today-row-main .os-read-track {width:100%;margin-top:5px}
+.os-today-kind {flex:none;min-width:28px;font-size:var(--fs-meta);font-weight:650;color:var(--os-body)}
+.os-today-go {font-size:var(--fs-meta);font-weight:600;color:var(--os-accent);white-space:nowrap}
+.os-today-chips {display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.os-root .os-today-chip {height:24px;min-height:24px;padding:0 10px;cursor:pointer}
+.os-today-nextline {display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;flex:none;margin-top:auto;padding-top:8px;
+  box-shadow:0 -.5px 0 var(--os-glass-shade);font-size:var(--fs-meta);color:var(--os-body)}
+.os-today-nextline strong {margin-right:4px;font-weight:650;color:var(--os-ink)}
+.os-root .os-today-next {min-height:26px;padding:2px 8px;font-size:var(--fs-meta)}
+.os-root .os-today-agent {flex:none;margin:0;padding-top:8px;font-size:var(--fs-meta);color:var(--os-body);box-shadow:0 -.5px 0 var(--os-glass-shade)}
+.os-root .os-today-empty {margin:0;padding:6px 2px;font-size:var(--fs-body);color:var(--os-body)}
+.os-today-block .os-trow {flex:none}
+
+/* 专注：表盘按高度定（设计系统「表盘尺寸跟高度走」），上限从 200 收到 136——右栏三块要在 900 高的窗口里一屏放下。 */
+/* 专注块不收缩：它被挤压时丢的是最底下的「开始专注」。右栏放不下时整栏滚（.os-today-side 的 overflow-y）。 */
+.os-today-focus {flex:none}
+.os-today-focus-body {flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:8px;text-align:center}
+.os-today-focus .os-modes,.os-today-focus .os-beads {margin-bottom:0}
+.os-root .os-today-focus .os-dial {width:clamp(96px,15cqh,136px)}
+.os-root .os-today-bound {margin:0;max-width:100%;font-size:var(--fs-meta);color:var(--os-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 今天：没有块头，两行整行按钮——读数（去回顾）、上次 WeBeep 同步（开同步记录）。块的内边距收窄，行自己带 hover 底。 */
+.os-today-block.is-numbers {gap:2px;padding:8px}
+.os-root .os-today-stat {display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:4px 8px;border-radius:10px;
+  font-size:var(--fs-meta);text-align:left;color:var(--os-body)}
+.os-root .os-today-stat-label {flex:none;min-width:52px;font-size:var(--fs-meta);font-weight:650;color:var(--os-ink)}
+.os-today-stat>span:not(.os-today-go) {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 同步那行字长（时间 · 新增 · 更新 · 公告），窄栏里折成两行，不截掉。 */
+.os-today-sync>span:not(.os-today-go) {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.35}
+.os-today-numbers strong {margin:0 3px;font-family:var(--os-display);font-size:var(--fs-body);font-weight:650;color:var(--os-ink);font-variant-numeric:tabular-nums}
+
+/* 闪念：专注块头上的「闪念」点开的玻璃弹层（shared/components.css 的弹窗皮肤）。 */
+.os-quick-notes-modal {width:min(560px,92vw)}
+.os-quick-notes-modal .modal-content {display:flex;flex-direction:column;gap:10px}
+.os-quick-notes-title {margin:0;font-size:18px;font-weight:650;color:var(--os-ink)}
+.os-quick-notes-hint {margin:0;font-size:12px;line-height:1.5;color:var(--os-body)}
+.os-quick-notes-modal .os-scratchpad-input {min-height:120px;padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.5}
+.os-quick-notes-modal .os-scratchpad-preview {min-height:56px;max-height:30vh;padding:10px 12px;border-radius:12px;font-size:13px}
+.os-quick-notes-actions {display:flex;justify-content:flex-end;gap:8px}
+
+@container os-root (max-width:1279px) {
+  .os-root .os-today {grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+  .os-today-main {display:contents}
+  .os-today-now {order:1}
+  .os-today-side {order:2;display:grid;grid-template-columns:minmax(210px,.8fr) minmax(0,1fr) minmax(0,1fr);overflow:visible}
+  .os-today-pair {order:3}
+  .os-today-focus-body {gap:6px}
+  .os-root .os-today-focus .os-dial {width:clamp(80px,11cqh,104px)}
+}
+@container os-root (max-width:649px) {
+  .os-root .os-today {display:flex;flex-direction:column;gap:10px;padding:10px;overflow-y:auto;overscroll-behavior:contain}
+  .os-today-pair {order:2;flex:none;grid-template-columns:minmax(0,1fr)}
+  .os-today-side {order:3;display:flex;flex-direction:column;overflow:visible}
+  .os-today-block,.os-today-block-body {overflow:visible}
+  .os-today-now {flex-wrap:wrap;gap:10px}
+  .os-today-now-go {width:100%;justify-content:flex-end}
+  .os-root .os-today-focus .os-dial {width:120px}
+}
+
+/* ===== 学习进展（学习进展重构方案 · 7.5.6）=====
+   构图照学习页、行动页：列表栏 + 主区，笔记卡是盖在右边的浮层（外壳就是任务卡 .os-task-card）。
+   列表栏、主区标题、窄窗口下拉直接用 .os-action-* / .os-learn-*，1280 以下列表栏收成下拉跟着行动页走。
+   一屏排完：≥1100×620 时总览的周趋势、一门课的左右两栏都按高度收，整页不滚；再小退回一栏、整页滚动。
+   块是 --os-fill 填充、无描边；行分隔 .5px --os-glass-shade；次要字一律 --os-body。 */
+.os-progress-panel>.os-panel-head[hidden] {display:none}
+.os-root .os-progress {position:relative;display:grid;grid-template-columns:200px minmax(0,1fr);padding:0;overflow:hidden;scrollbar-gutter:auto}
+/* Obsidian 把最近一个带 aria-label 的祖先画成提示。这一页的 aria-label 多是给读屏用的（面板、列表栏），
+   一律不出提示；只有格子、大纲、概念、精简笔记链接、关闭按钮这些要看说明的才出，而且只出这一个。 */
+.os-root .os-progress {--no-tooltip:true}
+.os-root .os-progress :is(.os-progress-week,.os-progress-outline,.os-progress-concept,.os-progress-outcome-link,.os-card-close,.os-action-picker) {--no-tooltip:false}
+.os-progress-scroll {display:flex;flex-direction:column;gap:10px}
+.os-progress-scroll>* {flex:none;max-width:1100px}
+.os-root .os-progress-sub {font-size:var(--fs-meta);font-weight:500;color:var(--os-body)}
+.os-root .os-progress-scroll [data-outcome]:focus-visible,.os-root .os-progress-concept:focus-visible {outline:2px solid var(--os-accent);outline-offset:-2px}
+
+/* 整行是按钮的几种行（精简笔记、概念、里程碑）：Obsidian 的 button 默认把内容居中，这里都要贴左。 */
+/* 学期条：五个读数，一行。 */
+.os-progress-strip {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.os-progress-stat {display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px;min-width:0;padding:8px 12px;border-radius:var(--os-r-inner);background:var(--os-fill)}
+.os-root .os-progress-stat b {font-family:var(--os-display);font-size:calc(var(--fs-title) + 3px);font-weight:600;line-height:1.25;color:var(--os-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.os-root .os-progress-stat span {font-size:var(--fs-meta);color:var(--os-body);white-space:nowrap}
+.os-root .os-progress-stat.is-warm b {color:var(--os-pill-warm-ink)}
+.os-root .os-progress-notice {display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0;padding:7px 12px;border-radius:var(--os-r-inner);
+  background:var(--os-fill);box-shadow:inset 3px 0 0 var(--os-accent);font-size:var(--fs-body);line-height:1.5;color:var(--os-ink)}
+.os-root .os-progress-notice p {flex:1 1 320px;margin:0}
+.os-root .os-progress-notice.is-warn {box-shadow:inset 3px 0 0 var(--os-pill-warm-ink);color:var(--os-pill-warm-ink);font-weight:600}
+.os-root .os-progress-notice-go {min-height:28px;padding:3px 16px}
+
+/* 进度表：一门课一行，列对齐；窄了每行变成一小块，列名写在读数前面。 */
+.os-progress-table {display:flex;flex-direction:column}
+.os-progress-thead,.os-progress-row {display:grid;grid-template-columns:minmax(140px,1.3fr) minmax(120px,1.1fr) minmax(110px,1fr) minmax(110px,1fr) minmax(120px,1fr) minmax(120px,1.2fr);
+  align-items:center;gap:12px;padding:0 12px}
+.os-progress-thead {padding-top:2px;padding-bottom:4px;font-size:var(--fs-meta);font-weight:600;letter-spacing:.04em;color:var(--os-body)}
+.os-progress-row {min-height:48px;border-radius:12px;border-bottom:.5px solid var(--os-glass-shade);cursor:pointer;
+  box-shadow:inset 3px 0 0 var(--c-edge,transparent);transition:background .16s var(--os-ease)}
+.os-progress-row:hover {background:var(--os-fill)}
+.os-root .os-progress-row:focus-visible {outline:2px solid var(--os-accent);outline-offset:-2px}
+.os-progress-cell {display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;
+  font-size:var(--fs-body);color:var(--os-ink);font-variant-numeric:tabular-nums}
+.os-progress-cell.is-name strong {min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.os-progress-cell.is-none {color:var(--os-body)}
+.os-progress-cell.is-mastery,.os-progress-cell.is-outline {flex-direction:column;align-items:stretch;gap:4px}
+.os-progress-cell.is-outcome {flex-direction:column;align-items:flex-start;gap:2px}
+.os-root .os-progress-cell .os-learn-mastery {margin:0;height:6px}
+/* 大纲：一章一格。学过的是课程色，当前那章深一档，没讲的是凹槽色。 */
+.os-progress-outline {display:flex;gap:2px;height:6px}
+.os-progress-outline i {flex:1;min-width:3px;border-radius:2px;background:var(--os-glass-recess)}
+.os-progress-outline i.is-learned {background:var(--c-edge,var(--os-accent))}
+.os-progress-outline i.is-current {background:var(--c-ink,var(--os-accent))}
+.os-root .os-progress-outline-count {font-size:var(--fs-meta);color:var(--os-body)}
+/* 表里的两种链接做成卡面药丸：蓝字直接压在玻璃上，最坏背景下只有 3.6。 */
+.os-root .os-progress-outcome-link {display:inline-flex;align-items:center;justify-content:flex-start;gap:6px;min-width:0;max-width:100%;height:auto;min-height:24px;padding:1px 10px;white-space:nowrap;border:0;border-radius:var(--os-r-pill);
+  background:var(--os-paper);box-shadow:0 0 0 .5px var(--os-glass-rim);color:var(--os-accent);font:inherit;font-size:var(--fs-meta);font-weight:600;cursor:pointer}
+.os-root .os-progress-outcome-link:hover,.os-root .os-progress-outcome-link.is-selected {box-shadow:0 0 0 1.5px var(--os-accent)}
+.os-root .os-progress-next {min-height:26px;max-width:100%;padding:2px 12px;font-size:var(--fs-meta);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-root .os-progress-next.os-quiet {background:var(--os-paper);box-shadow:0 0 0 .5px var(--os-glass-rim)}
+.os-root .os-progress-next.os-quiet:hover {background:var(--os-paper);box-shadow:0 0 0 1.5px var(--os-accent)}
+.os-root .os-progress-next.os-primary {padding:4px 16px}
+.os-root .os-progress-none {font-size:var(--fs-body);color:var(--os-body)}
+.os-root .os-progress-wait {font-size:var(--fs-meta);font-weight:600;color:var(--os-pill-warm-ink);overflow:hidden;text-overflow:ellipsis}
+
+/* 每周新学的概念：一门课一行、一周一格。还没到的周是空格。 */
+.os-progress-trend {gap:8px;padding-top:10px;padding-bottom:10px}
+.os-progress-trend-grid {display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr);grid-auto-rows:28px;align-items:stretch;gap:5px 12px}
+.os-progress-trend-name {display:flex;align-items:center;gap:6px;min-width:0;font-size:var(--fs-meta);font-weight:600;color:var(--os-ink);overflow:hidden;white-space:nowrap}
+.os-progress-trend-name>span:last-child {overflow:hidden;text-overflow:ellipsis}
+.os-root .os-progress-trend-name.is-axis {font-weight:500;color:var(--os-body)}
+.os-progress-trend-row {display:grid;grid-template-columns:repeat(var(--weeks,15),minmax(0,1fr));gap:3px;align-items:stretch;min-height:0}
+.os-progress-week {display:flex;align-items:flex-end;min-height:0;border-radius:4px;background:var(--os-paper)}
+.os-progress-week.is-future {background:transparent;box-shadow:inset 0 0 0 1px var(--os-glass-shade)}
+.os-progress-week.is-current {box-shadow:inset 0 0 0 1.5px var(--c-edge,var(--os-accent))}
+.os-progress-week i {display:block;width:100%;border-radius:4px;background:var(--c-edge,var(--os-accent))}
+.os-root .os-progress-week-no {align-self:center;text-align:center;font-size:11px;color:var(--os-body);font-variant-numeric:tabular-nums}
+.os-root .os-progress-week-no.is-current {font-weight:700;color:var(--os-ink)}
+
+/* 一门课：页头几枚事实，右边是下一步；下面左栏精简笔记和掌握度，右边章节时间线。 */
+.os-root .os-progress-head {padding:0}
+.os-progress-go {display:flex;align-items:center;gap:10px;margin-left:auto;min-width:0}
+.os-root .os-progress-go .os-card-label {width:auto}
+.os-progress-layout {display:flex;flex-direction:column;gap:10px;min-width:0}
+.os-progress-side {display:flex;flex-direction:column;gap:10px;min-width:0}
+.os-root .os-progress-layout .os-learn-block {gap:6px;padding:10px 14px}
+
+/* 精简笔记：一份一行，左边是截至的日子。 */
+.os-progress-notes {gap:2px}
+.os-root .os-progress-outcome {display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;height:auto;min-height:0;padding:6px 4px;border:0;border-radius:10px;
+  border-bottom:.5px solid var(--os-glass-shade);background:transparent;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.os-root .os-progress-outcome:last-child {border-bottom:0}
+.os-root .os-progress-outcome:hover {background:var(--os-paper)}
+.os-root .os-progress-outcome.is-selected {background:var(--os-paper);box-shadow:inset 3px 0 0 var(--os-accent)}
+.os-progress-outcome-main {flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.os-root .os-progress-outcome-main strong {font-size:var(--fs-body);font-weight:650;color:var(--os-ink);overflow-wrap:anywhere}
+.os-root .os-progress-outcome-cue {font-size:var(--fs-meta);line-height:1.45;color:var(--os-body);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* 掌握度：色带、图例、等 agent、还没讲的章。 */
+.os-root .os-progress-summary .os-learn-mastery {margin:0;height:8px}
+.os-root .os-progress-summary .os-learn-legend {margin:0}
+.os-progress-planned>summary {padding:2px 0;cursor:pointer;font-size:var(--fs-meta);font-weight:600;color:var(--os-body)}
+.os-root .os-progress-planned ol {margin:4px 0 0;padding-left:22px;font-size:var(--fs-meta);line-height:1.7;color:var(--os-body)}
+
+/* 章节时间线：章并排成几列，每章左边一根细线、章名前一个圆点（当前那章实心）；精简笔记是横跨一整行的菱形里程碑。 */
+.os-progress-chapters {display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));align-items:start;gap:10px 16px;margin:0;padding:0;list-style:none}
+.os-progress-chapter {position:relative;min-width:0;padding-left:14px;box-shadow:inset 2px 0 0 var(--os-glass-shade)}
+.os-progress-chapter::before {content:"";position:absolute;left:-4px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--os-paper);box-shadow:inset 0 0 0 2px var(--os-body)}
+.os-progress-chapter.is-current::before {background:var(--os-accent);box-shadow:0 0 0 2px var(--os-fill)}
+.os-progress-chapter-head {display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin-bottom:2px}
+.os-root .os-progress-chapter-head h4 {min-width:0;margin:0;font-size:var(--fs-body);font-weight:650;color:var(--os-ink)}
+.os-root .os-progress-chapter-date {flex:none;font-size:var(--fs-meta);font-weight:600;color:var(--os-body);font-variant-numeric:tabular-nums}
+.os-progress-concepts {margin:0;padding:0;list-style:none}
+.os-root .os-progress-concept {display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;height:auto;min-height:26px;padding:2px 6px;border:0;border-radius:8px;
+  background:transparent;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.os-root .os-progress-concept:hover {background:var(--os-paper)}
+.os-root .os-progress-concept-date {flex:none;width:36px;font-size:var(--fs-meta);color:var(--os-body);font-variant-numeric:tabular-nums}
+.os-root .os-progress-concept-title {flex:1;min-width:0;font-size:var(--fs-body);color:var(--os-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-root .os-progress-level {flex:none;display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-meta);color:var(--os-body)}
+.os-progress-level i {width:8px;height:8px;border-radius:2px;box-shadow:inset 0 0 0 1.5px var(--os-body)}
+.os-progress-concept.is-applied .os-progress-level i {background:var(--os-accent);box-shadow:none}
+.os-progress-concept.is-understood .os-progress-level i {background:var(--os-accent-2);box-shadow:none}
+.os-progress-concept.is-review .os-progress-level i {background:var(--os-pill-warm-ink);box-shadow:none}
+.os-root .os-progress-concept.is-review .os-progress-level {font-weight:650;color:var(--os-pill-warm-ink)}
+.os-progress-stone {grid-column:1 / -1}
+.os-root .os-progress-milestone {display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;height:auto;min-height:0;padding:5px 12px;border:0;border-radius:10px;
+  background:var(--os-paper);box-shadow:0 0 0 .5px var(--os-glass-rim);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.os-root .os-progress-milestone:hover,.os-root .os-progress-milestone.is-selected {box-shadow:0 0 0 1.5px var(--os-accent)}
+.os-progress-milestone-mark {flex:none;width:10px;height:10px;margin:0 2px;border-radius:2px;background:var(--os-accent);transform:rotate(45deg)}
+.os-progress-milestone-main {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;min-width:0}
+.os-root .os-progress-milestone-main strong {font-size:var(--fs-body);font-weight:650;color:var(--os-ink);overflow-wrap:anywhere}
+.os-root .os-progress-milestone-main span {font-size:var(--fs-meta);color:var(--os-body)}
+
+/* 笔记卡：盖在右边的浮层，先想提示，再看要点；要点一节一节展开。 */
+.os-progress:not(.has-card)>.os-progress-card-host {display:none}
+.os-root .os-progress-card-host {position:absolute;top:0;right:0;bottom:0;z-index:3;width:min(440px,92%);border-left:0;box-shadow:-12px 0 30px rgba(0,0,0,.12);background:var(--os-paper)}
+.os-progress.has-card>.os-progress-card-host {animation:os-card-in .28s var(--os-ease)}
+.os-root .os-progress-card-title {margin:0;font-family:var(--os-display);font-size:calc(var(--fs-title) + 3px);font-weight:650;line-height:1.35;color:var(--os-ink);overflow-wrap:anywhere}
+.os-root .os-progress-cue .os-card-label {width:auto}
+.os-root .os-progress-cue-text {margin:0;font-size:calc(var(--fs-body) + 1px);line-height:1.6;color:var(--os-ink)}
+.os-root .os-progress-reveal {align-self:flex-start;min-height:30px;padding:4px 16px}
+.os-progress-points {display:flex;flex-direction:column;gap:2px;min-width:0}
+.os-progress-points[hidden] {display:none}
+.os-root .os-progress-md {font-size:var(--fs-body);line-height:1.7;color:var(--os-ink);overflow-wrap:anywhere}
+.os-progress-md>:first-child {margin-top:0}
+.os-progress-md>:last-child {margin-bottom:0}
+.os-progress-md :is(pre,table,.math-block,mjx-container[display="true"]) {max-width:100%;overflow-x:auto}
+.os-progress-md img {max-width:100%;height:auto}
+.os-progress-section {border-bottom:.5px solid var(--os-glass-shade)}
+.os-progress-section>summary {padding:8px 2px;cursor:pointer;font-size:var(--fs-body);font-weight:650;color:var(--os-ink)}
+.os-root .os-progress-section>summary:focus-visible {outline:2px solid var(--os-accent);outline-offset:-2px}
+.os-progress-section>.os-progress-md {padding:0 2px 10px}
+.os-progress-others {display:flex;flex-direction:column;gap:2px;padding-top:8px;border-top:.5px solid var(--os-glass-shade)}
+.os-root .os-progress-others .os-card-label {width:auto;margin:0 0 4px}
+.os-root .os-progress-other {display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:auto;min-height:32px;padding:4px 8px;border:0;border-radius:8px;
+  background:transparent;box-shadow:none;color:var(--os-accent);font:inherit;font-size:var(--fs-meta);font-weight:600;text-align:left;cursor:pointer}
+.os-root .os-progress-other:hover {background:var(--os-fill)}
+.os-root .os-progress-other small {flex:none;font-weight:500;color:var(--os-body)}
+
+/* 一屏排完。总览：周趋势按剩下的高度收（每行最矮 10px），表和学期条不动。
+   一门课：左栏定宽放精简笔记和掌握度，右边时间线；两栏各自按高度收不下时才在栏里滚，页面本身不滚。 */
+@container os-root (min-width:1100px) and (min-height:620px) {
+  .os-progress-scroll.is-overview .os-progress-trend {flex:0 1 auto;min-height:120px;overflow:hidden}
+  .os-progress-scroll.is-overview .os-progress-trend-grid {flex:1 1 auto;min-height:0;grid-auto-rows:minmax(10px,28px)}
+  .os-progress-scroll.is-course {overflow:hidden;padding-bottom:14px}
+  .os-progress-scroll.is-course>.os-progress-layout {flex:1 1 auto;min-height:0;max-width:none;display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);align-items:stretch}
+  .os-progress-scroll.is-course .os-progress-side {min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  .os-progress-scroll.is-course .os-progress-line {min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  .os-progress-scroll.is-course .os-progress-side>.os-learn-block {flex:none}
+}
+/* 1280 以下列表栏收起（.os-action-lists 的规则），主区占满。 */
+@container os-root (max-width:1279px) {
+  .os-root .os-progress {grid-template-columns:minmax(0,1fr)}
+}
+@container os-root (max-width:980px) {
+  .os-progress-thead {display:none}
+  .os-progress-row {grid-template-columns:repeat(2,minmax(0,1fr));row-gap:8px;padding:10px 12px}
+  .os-progress-cell.is-name {grid-column:1 / -1}
+  .os-progress-row .os-progress-cell:not(.is-name)::before {content:attr(data-label);flex:none;font-size:11px;font-weight:600;color:var(--os-body)}
+  .os-progress-cell.is-mastery,.os-progress-cell.is-outline,.os-progress-cell.is-outcome {flex-direction:row;align-items:center}
+  .os-progress-cell.is-mastery .os-learn-mastery,.os-progress-cell .os-progress-outline {flex:1;min-width:30px}
+  .os-progress-go {margin-left:0}
+}
+@container os-root (max-width:649px) {
+  .os-progress-row {grid-template-columns:minmax(0,1fr)}
+  .os-progress-strip {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .os-progress-trend-grid {grid-template-columns:minmax(0,1fr);gap:4px}
+  .os-progress-trend-row {margin-bottom:6px}
+  .os-root .os-progress-trend-name.is-axis {display:none}
+  .os-root .os-progress-card-host {width:100%}
+}
+@media(prefers-reduced-motion:reduce){.os-progress-row{transition:none}.os-progress.has-card>.os-progress-card-host{animation:none}}
+
+/* ---------- 朗读（7.6.0） ----------
+   和今日页同一个外壳：一张玻璃底铺满内容区，panel 头藏起来，padding 在底里。
+   底里那块由 l-os-reader 画（样式在它自己的 styles.css）；这里只管宿主：竖排、内容比宿主高时整页滚。 */
+.os-reader-panel>.os-panel-head[hidden] {display:none}
+.os-root .os-reader-host {display:flex;flex-direction:column;padding:16px;overflow-y:auto;scrollbar-gutter:auto}
+.os-root .os-reader-host:focus-visible {outline:0}
+
+/* 图文卡（7.7.0，7.7.1 改成随机两张 + 按课程看全部）：外壳同总结笔记。
+   卡图是内联的 SVG，颜色按 vc-* 类名取下面这套变量——和 tools/visual-cards/svgkit.py 的角色一一对应，
+   深色主题换一套（色值在 shared/tokens.css 的 --os-vc-*），图里不写死颜色。 */
+.os-vc {--vc-ink:var(--os-ink);--vc-mut:var(--os-vc-mut);--vc-ld:var(--os-vc-ld);--vc-rx:var(--os-vc-rx);--vc-tv:var(--os-vc-tv);--vc-mv:var(--os-vc-mv);--vc-hl:var(--os-vc-hl);--vc-bad:var(--os-vc-rx);--vc-paper:var(--os-paper)}
+.os-vc-panel>.os-panel-head[hidden] {display:none}
+.os-vc-panel>.os-panel-body {display:grid;grid-template-columns:minmax(200px,2.4fr) minmax(0,7.6fr);padding:0;overflow:hidden;scrollbar-gutter:auto}
+.os-vc-list,.os-vc-detail {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0}
+.os-vc-list {border-right:1px solid var(--os-line);padding:14px 12px}
+/* 左栏两类入口：最上面「随机两张」，下面「全部图文卡」一门课一行（7.7.1 起不按卡组、不写日期）。 */
+.os-root .os-vc-group {font-size:var(--fs-meta);font-weight:600;letter-spacing:.06em;color:var(--os-muted);margin:18px 12px 6px}
+.os-root .os-vc-entry {display:flex;flex-direction:column;align-items:stretch;gap:3px;width:100%;height:auto;text-align:left;white-space:normal;padding:10px 14px;margin:2px 0;border:0;border-radius:var(--os-r-inner);background:transparent;box-shadow:none;color:var(--os-body)}
+.os-root .os-vc-entry:hover {background:var(--os-fill)}
+.os-root .os-vc-entry.is-active {background:var(--os-paper);box-shadow:0 0 0 .5px var(--os-glass-rim),0 1px 3px rgba(0,0,0,.06)}
+.os-vc-entry strong {font-size:var(--fs-body);font-weight:600;color:var(--os-ink);overflow-wrap:anywhere}
+.os-vc-entry.is-active strong {color:var(--os-accent)}
+.os-vc-entry-meta {font-size:var(--fs-meta);color:var(--os-muted);font-variant-numeric:tabular-nums}
+.os-vc-detail {background:var(--os-glass);padding:24px clamp(18px,3cqw,40px) 32px}
+.os-vc-detail:focus-visible {outline:0}
+.os-vc-head {display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 16px;margin-bottom:18px}
+.os-root .os-vc-overline {font-size:var(--fs-meta);color:var(--os-muted);margin:0 0 2px}
+.os-root .os-vc-head h2 {font-family:var(--os-display);font-size:clamp(20px,2cqw,26px);font-weight:650;line-height:1.35;color:var(--os-ink);margin:0;overflow-wrap:anywhere}
+.os-vc-tools {display:flex;flex-wrap:wrap;gap:6px}
+.os-root .os-vc-tools .os-button {height:auto;padding:5px 12px;font-size:var(--fs-meta)}
+.os-root .os-vc-tools .os-button[aria-pressed=true] {color:var(--vc-hl);box-shadow:0 0 0 1px var(--vc-hl)}
+.os-vc-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-items:stretch}
+/* 随机两张：两张并排、图放大；窄下来一栏。 */
+.os-vc.is-random .os-vc-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.os-vc.is-random .os-vc-card {padding:18px 22px 22px}
+.os-vc.is-random .os-vc-fig svg,.os-vc.is-random .os-vc-fig img {max-height:460px}
+.os-root .os-vc.is-random .os-vc-line {font-size:20px}
+.os-vc-card {position:relative;display:flex;flex-direction:column;padding:14px 16px 16px;border-radius:var(--os-r-card);background:var(--os-paper);
+  box-shadow:0 0 0 .5px var(--os-glass-rim),0 1px 2px rgba(0,0,0,.04);cursor:pointer;outline:0;
+  transition:box-shadow .18s var(--os-ease),transform .18s var(--os-ease)}
+.os-vc-card:hover {box-shadow:0 0 0 1px var(--os-accent),0 6px 18px rgba(0,0,0,.08)}
+.os-vc-card:focus-visible {box-shadow:0 0 0 2px var(--os-accent)}
+.os-vc-front,.os-vc-back {display:flex;flex-direction:column;flex:1}
+.os-vc-back {display:none}
+.os-vc-card.is-flipped .os-vc-front {display:none}
+.os-vc-card.is-flipped .os-vc-back {display:flex;animation:os-vc-flip .22s var(--os-ease)}
+@keyframes os-vc-flip {from {opacity:0;transform:rotateY(-12deg)} to {opacity:1;transform:none}}
+.os-vc-tag {display:flex;align-items:center;gap:8px;font-size:var(--fs-meta);color:var(--os-muted)}
+.os-vc-title {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-vc-course-tag {margin-left:auto;padding:1px 8px;border-radius:var(--os-r-pill);background:var(--os-fill);white-space:nowrap}
+.os-vc-course-tag+.os-vc-warn {margin-left:0}
+.os-vc-no {color:var(--vc-hl);font-weight:650;font-variant-numeric:tabular-nums}
+.os-vc-warn {margin-left:auto;padding:1px 8px;border-radius:var(--os-r-pill);background:var(--os-pill-warm-bg);color:var(--os-pill-warm-ink)}
+.os-vc-fig {flex:1;display:flex;align-items:center;justify-content:center;min-height:120px;margin:6px 0 4px}
+.os-vc-fig svg,.os-vc-fig img {display:block;width:100%;height:auto;max-height:340px}
+.os-root .os-vc-line {margin:6px 0 0;font-size:18px;font-weight:650;line-height:1.45;color:var(--os-ink);letter-spacing:.01em;transition:filter .2s}
+.os-root .os-vc-line.is-small {font-size:16px;margin-top:12px}
+.os-root .os-vc-why {margin:10px 0 0;font-size:var(--fs-body);line-height:1.75;color:var(--os-body)}
+.os-root .os-vc-src {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 4px;margin:auto 0 0;padding-top:14px;font-size:var(--fs-meta);color:var(--os-muted)}
+.os-root .os-vc-src .os-vc-edit {margin-left:auto}
+.os-root .os-vc-src-link {color:var(--os-accent);text-decoration:none}
+.os-root .os-vc-src-link:hover {text-decoration:underline}
+.os-root .os-vc-missing {font-size:var(--fs-meta);color:var(--os-muted)}
+.os-vc.is-quiz .os-vc-front .os-vc-line {filter:blur(7px)}
+.os-vc.is-quiz .os-vc-front .os-vc-line:hover {filter:none}
+.os-vc-backlink {display:none!important}
+/* 卡图的上色：角色 × 用法，见 svgkit.py 文件头。 */
+.os-vc-fig text {font-family:var(--font-interface,system-ui),"Microsoft YaHei UI",sans-serif}
+.os-vc-fig .vc-math {font-family:"Cambria Math","Times New Roman",serif;font-style:italic}
+.os-vc-fig .vc-ink{stroke:var(--vc-ink);fill:none}.os-vc-fig .vc-ink-f,.os-vc-fig .vc-ink-t{fill:var(--vc-ink);stroke:none}.os-vc-fig .vc-ink-a{fill:var(--vc-ink);fill-opacity:.15;stroke:none}.os-vc-fig .vc-ink-o{stroke:var(--vc-ink);fill:var(--vc-paper)}
+.os-vc-fig .vc-mut{stroke:var(--vc-mut);fill:none}.os-vc-fig .vc-mut-f,.os-vc-fig .vc-mut-t{fill:var(--vc-mut);stroke:none}.os-vc-fig .vc-mut-a{fill:var(--vc-mut);fill-opacity:.15;stroke:none}.os-vc-fig .vc-mut-o{stroke:var(--vc-mut);fill:var(--vc-paper)}
+.os-vc-fig .vc-ld{stroke:var(--vc-ld);fill:none}.os-vc-fig .vc-ld-f,.os-vc-fig .vc-ld-t{fill:var(--vc-ld);stroke:none}.os-vc-fig .vc-ld-a{fill:var(--vc-ld);fill-opacity:.15;stroke:none}.os-vc-fig .vc-ld-o{stroke:var(--vc-ld);fill:var(--vc-paper)}
+.os-vc-fig .vc-rx{stroke:var(--vc-rx);fill:none}.os-vc-fig .vc-rx-f,.os-vc-fig .vc-rx-t{fill:var(--vc-rx);stroke:none}.os-vc-fig .vc-rx-a{fill:var(--vc-rx);fill-opacity:.15;stroke:none}.os-vc-fig .vc-rx-o{stroke:var(--vc-rx);fill:var(--vc-paper)}
+.os-vc-fig .vc-tv{stroke:var(--vc-tv);fill:none}.os-vc-fig .vc-tv-f,.os-vc-fig .vc-tv-t{fill:var(--vc-tv);stroke:none}.os-vc-fig .vc-tv-a{fill:var(--vc-tv);fill-opacity:.15;stroke:none}.os-vc-fig .vc-tv-o{stroke:var(--vc-tv);fill:var(--vc-paper)}
+.os-vc-fig .vc-mv{stroke:var(--vc-mv);fill:none}.os-vc-fig .vc-mv-f,.os-vc-fig .vc-mv-t{fill:var(--vc-mv);stroke:none}.os-vc-fig .vc-mv-a{fill:var(--vc-mv);fill-opacity:.15;stroke:none}.os-vc-fig .vc-mv-o{stroke:var(--vc-mv);fill:var(--vc-paper)}
+.os-vc-fig .vc-hl{stroke:var(--vc-hl);fill:none}.os-vc-fig .vc-hl-f,.os-vc-fig .vc-hl-t{fill:var(--vc-hl);stroke:none}.os-vc-fig .vc-hl-a{fill:var(--vc-hl);fill-opacity:.15;stroke:none}.os-vc-fig .vc-hl-o{stroke:var(--vc-hl);fill:var(--vc-paper)}
+.os-vc-fig .vc-bad{stroke:var(--vc-bad);fill:none}.os-vc-fig .vc-bad-f,.os-vc-fig .vc-bad-t{fill:var(--vc-bad);stroke:none}.os-vc-fig .vc-bad-a{fill:var(--vc-bad);fill-opacity:.15;stroke:none}.os-vc-fig .vc-bad-o{stroke:var(--vc-bad);fill:var(--vc-paper)}
+@container (max-width:650px) {
+  .os-vc-panel>.os-panel-body {display:flex}
+  .os-vc-list {width:100%;border:0}
+  .os-vc-detail {display:none;width:100%;padding:16px}
+  .os-vc-body.has-selection .os-vc-list {display:none}
+  .os-vc-body.has-selection .os-vc-detail {display:block}
+  .os-root .os-vc-backlink {display:inline-flex!important;margin-bottom:12px}
+  .os-vc-grid,.os-vc.is-random .os-vc-grid {grid-template-columns:minmax(0,1fr)}
+}
+@container (max-width:900px) {
+  .os-vc.is-random .os-vc-grid {grid-template-columns:minmax(0,1fr)}
+}

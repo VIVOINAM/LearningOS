@@ -6,7 +6,7 @@ const G=require('../l-os-workbench/knowledge-graph');
 const vault=path.resolve(__dirname,'../..'),dir=path.join(vault,G.GRAPH_DIR);
 const only=process.argv.slice(2);
 const read=rel=>{try{return fs.readFileSync(path.join(vault,rel),'utf8');}catch{return null;}};
-const previous=rel=>{try{return JSON.parse(execFileSync('git',['show',`HEAD:${rel}`],{cwd:vault,encoding:'utf8',stdio:['ignore','pipe','ignore']}));}catch{return null;}};
+const previous=rel=>{try{return JSON.parse(execFileSync('git',['show',`HEAD:./${rel}`],{cwd:vault,encoding:'utf8',stdio:['ignore','pipe','ignore']}));}catch{return null;}};
 function check(){
   const files=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>G.isGraphPath(`${G.GRAPH_DIR}/${f}`)&&(!only.length||only.some(c=>f.startsWith(c+' ')))):[];
   if(!files.length){console.log('没有要检查的概念图谱。');return 0;}

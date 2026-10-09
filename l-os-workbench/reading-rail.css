@@ -163,6 +163,10 @@
 .lr-fig-caption { margin: 0; padding: 0 4px; font-size: 12.5px; line-height: 1.6; color: var(--os-muted); }
 .lr-stem, .lr-fig-text { padding: 0 4px; font-size: 13.5px; line-height: 1.75; color: var(--os-ink); }
 .lr-fig-text { color: var(--os-body); }
+/* 编程课：代码块跟图一样一项一块；窄栏里长行横向滚，不折行（折行会让缩进看不清）。 */
+.lr-code-body pre { margin: 0; font-size: 12px; line-height: 1.55; }
+.lr-code-body > :first-child { margin-top: 0; }
+.lr-code-body > :last-child { margin-bottom: 0; }
 :is(.lr-stem, .lr-fig-text, .lr-fig-caption) :is(p, ul, ol) { margin: 0; }
 :is(.lr-stem, .lr-fig-text, .lr-fig-caption) :is(ul, ol) { padding-left: 1.4em; }
 
@@ -303,6 +307,17 @@ body.lr-immersive .lr-host { --lr-measure: 780px; }
 .markdown-preview-view.class-note :is(th, td) { border: 0; border-bottom: 1px solid var(--os-glass-shade); padding: 8px 14px; }
 .markdown-preview-view.class-note tr:last-child td { border-bottom: 0; }
 .markdown-preview-view.class-note th { text-align: left; }
+
+/* 讲解分色：只在 cssclasses 带 note-marks 的笔记里生效（2026-10 起的新笔记），旧笔记照旧。
+   加粗的「标签 / 术语」由 reading-rail.js 的 markStrong() 按位置分；*强调* 不倾斜、改橙红；==结论== 淡黄底。
+   只换颜色、不改字号行高，翻页分页不受影响。 */
+.markdown-preview-view.note-marks strong.lr-label { color: var(--text-normal); }
+.markdown-preview-view.note-marks strong.lr-term { color: var(--os-note-term); font-weight: 600; }
+:is(.markdown-preview-view.note-marks em, .markdown-source-view.note-marks .cm-em) { font-style: normal; color: var(--os-note-emph); font-weight: 600; }
+:is(.markdown-preview-view.note-marks mark, .markdown-source-view.note-marks .cm-highlight) {
+  background: var(--os-note-mark); color: inherit; padding: 1px 3px; border-radius: 4px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
 
 @media (prefers-reduced-motion: reduce) {
   :is(.lr-rail, .lr-side) .is-entering, .lr-host .lr-pin-float, .lr-host.lr-compact > .lr-rail { animation: none; }

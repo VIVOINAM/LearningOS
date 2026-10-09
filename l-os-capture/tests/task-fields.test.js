@@ -16,3 +16,9 @@ test('重复 ID 拒绝修改，删除任务不能被内联写入复活',()=>{
  const content='- [ ] a <!-- task:1 -->\n- [ ] b <!-- task:1 -->';const task=parse(content,'a.md')[0];assert.throws(()=>edit(content,task,{details:'x'},'u'));
  assert.throws(()=>edit('<!-- deleted-task:x -->',task,{details:'x'},'u'));
 });
+test('patchTask 可以写课程，只收六位代码或清空',()=>{
+ const content='- [ ] 交作业 <!-- task:1 -->',task=parse(content,'a.md')[0];
+ const next=edit(content,task,{course:'057274'},'u');assert.equal(parse(next.content,'a.md')[0].course,'057274');
+ const cleared=edit(next.content,parse(next.content,'a.md')[0],{course:''},'u');assert.equal(parse(cleared.content,'a.md')[0].course,'');
+ assert.throws(()=>edit(content,task,{course:'57274'},'u'));
+});

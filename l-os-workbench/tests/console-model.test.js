@@ -89,25 +89,6 @@ test("knowledgeSnapshot：统计按顶层文件夹聚合", () => {
   assert.deepEqual(snapshot.folders[0], ["03 知识库", 2]);
 });
 
-test("taskPresentation：标题永远是任务本身，项目名降为 chip", () => {
-  const project = model.taskPresentation({path: "02 项目/小资.md", text: "明确项目完成标准"});
-  assert.equal(project.title, "明确项目完成标准");
-  assert.equal(project.project, "小资");
-
-  const linked = model.taskPresentation({project: "02 项目/最终发布.md", text: "打包插件"});
-  assert.equal(linked.title, "打包插件");
-  assert.equal(linked.project, "最终发布");
-
-  const independent = model.taskPresentation({path: "00 工作台/今日任务.md", text: "独立任务"});
-  assert.equal(independent.title, "独立任务");
-  assert.equal(independent.project, "");
-
-  // showProject:false 时不显示归属，但标题不变——这是今日页那种已经按项目分组的场景。
-  const inProject = model.taskPresentation({project: "02 项目/最终发布.md", text: "打包插件"}, {showProject: false});
-  assert.equal(inProject.title, "打包插件");
-  assert.equal(inProject.project, "");
-});
-
 test("rankTodayTasks：当前任务排最前，同分保持原顺序", () => {
   const tasks = [{text:"甲"},{text:"乙"},{text:"丙"}];
   assert.deepEqual(model.rankTodayTasks({tasks}).map(t => t.text), ["甲","乙","丙"], "全同分就别重排");
@@ -149,56 +130,3 @@ test("courseUrgency：本周没碰过的课更急", () => {
   assert.equal(hot, 0);
 });
 
-test("estimateSuggestion：没有历史时给 2，而不是 0 或空", () => {
-  assert.equal(model.estimateSuggestion({tasks: [], task: {}}), 2);
-  assert.equal(model.estimateSuggestion({tasks: [{estimated_pomodoros: 0}], task: {}}), 2);
-});
-
-test("estimateSuggestion：用中位数，一个特别大的任务拽不走默认值", () => {
-  const tasks = [{estimated_pomodoros: 2}, {estimated_pomodoros: 2}, {estimated_pomodoros: 3}, {estimated_pomodoros: 20}];
-  assert.equal(model.estimateSuggestion({tasks, task: {}}), 3);
-});
-
-test("estimateSuggestion：同项目样本够多就用同项目的", () => {
-  const tasks = [
-    {project: "A", estimated_pomodoros: 1}, {project: "A", estimated_pomodoros: 1}, {project: "A", estimated_pomodoros: 1},
-    {project: "B", estimated_pomodoros: 8}, {project: "B", estimated_pomodoros: 8},
-  ];
-  assert.equal(model.estimateSuggestion({tasks, task: {project: "A"}}), 1);
-  // B 只有两条，不够，退回全部样本的中位数。
-  assert.equal(model.estimateSuggestion({tasks, task: {project: "B"}}), 1);
-});
-
-test("estimateSuggestion：不拿自己当样本，结果夹在 1–8", () => {
-  const self = {project: "A", estimated_pomodoros: 99};
-  assert.equal(model.estimateSuggestion({tasks: [self], task: self}), 2);
-  const big = [{estimated_pomodoros: 99}, {estimated_pomodoros: 99}];
-  assert.equal(model.estimateSuggestion({tasks: big, task: {}}), 8);
-});
-
-test("hasWorked：分片里的 taskId 也算做过", () => {
-  assert.equal(model.hasWorked([], "t1"), false);
-  assert.equal(model.hasWorked([{taskId: "t1"}], "t1"), true);
-  assert.equal(model.hasWorked([{slices: [{taskId: "t1"}]}], "t1"), true);
-  assert.equal(model.hasWorked([{taskId: "t2"}], "t1"), false);
-  // 没有 id 的任务谈不上做过没做过，不该因此跳过提问。
-  assert.equal(model.hasWorked([{taskId: ""}], ""), false);
-});
-
-test("estimateAccuracy：只算估过的，一条都没有就不显示", () => {
-  assert.equal(model.estimateAccuracy([]), null);
-  assert.equal(model.estimateAccuracy([{completedPomodoros: 3}]), null, "没估过的不该凑出一个比值");
-
-  const report = model.estimateAccuracy([
-    {estimated_pomodoros: 2, completedPomodoros: 3},
-    {estimated_pomodoros: 4, completedPomodoros: 4},
-    {completedPomodoros: 9},
-  ]);
-  assert.deepEqual(report, {tasks: 2, estimated: 6, actual: 7, ratio: 1.17});
-});
-
-test("estimateAccuracy：提前收工是负差，不是错误", () => {
-  const report = model.estimateAccuracy([{estimated_pomodoros: 5, completedPomodoros: 2}]);
-  assert.equal(report.actual - report.estimated, -3);
-  assert.equal(report.ratio, 0.4);
-});

@@ -31,3 +31,33 @@ test('任务缓存复用未变文件，编辑与删除后不会残留',async()=>
   text='- [ ] two';index.invalidate(file);assert.equal((await index.all())[0].text,'two');assert.equal(reads,2);
   files.pop();assert.deepEqual(await index.all(),[]);assert.equal(index.cache.size,0);
 });
+test('课堂笔记只收「作业」一节，别的笔记照旧全收，围栏里的都不收',()=>{
+  const body=['---','type: class-note','---','# 某课 · 9 月 1 日','','## 课堂记录','','- [ ] 自查一','','## 作业','','- [ ] 作业甲 📅 2026-09-08','### 附加说明','- [ ] 作业乙','','## 自测','- [ ] 自查二','- [ ] 自查三','```markdown','- [ ] 围栏里的','```',''].join('\n');
+  const note='03 知识库/我的课程/2026-27/课堂笔记/000001 某课/2026-09-01 某课.md';
+  const inNote=parse(body,note);
+  assert.deepEqual(inNote.map(t=>t.text),['作业甲 📅 2026-09-08','作业乙']);
+  assert.equal(inNote[0].heading,'作业');assert.equal(inNote[1].heading,'附加说明');
+  const elsewhere=parse(body,'02 项目/a.md');
+  assert.equal(elsewhere.length,5);assert.ok(!elsewhere.some(t=>t.text==='围栏里的'));
+  assert.equal(elsewhere.find(t=>t.text==='自查二').heading,'自测');
+});
+test('作业节的删除记录也按节收，标题写法不同也认得出',()=>{
+  const note='03 知识库/我的课程/2026-27/课堂笔记/000001 某课/2026-09-01 某课.md';
+  const tomb=raw=>`<!-- deleted-task:${encodeURIComponent(raw)} -->`;
+  const body=['## 课后作业 ##',tomb('- [ ] 删掉的作业'),'## 小结',tomb('- [ ] 删掉的自查')].join('\n');
+  const tasks=parse(body,note);
+  assert.deepEqual(tasks.map(t=>[t.text,t.deleted]),[['删掉的作业',true]]);
+});
+test('提醒只算最近一次没发出去的：做完、删掉、已提醒过的不算',()=>{
+  const {nextReminder}=require('../core/task-index');
+  assert.equal(nextReminder([]),null);
+  const at=s=>Date.parse(s);
+  assert.equal(nextReminder([
+    {reminder_at:'2026-10-02T09:00'},
+    {reminder_at:'2026-10-01T09:00',done:true},
+    {reminder_at:'2026-09-30T09:00',deleted:true},
+    {reminder_at:'2026-09-29T09:00',reminder_sent:'2026-09-29T09:00'},
+    {reminder_at:'2026-10-01T18:00'},
+    {reminder_at:'不是时间'},
+  ]),at('2026-10-01T18:00'));
+});

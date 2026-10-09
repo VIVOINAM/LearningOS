@@ -51,6 +51,7 @@ function noteTemplate({ course, key, sessions = [], coursePath = "" }) {
     rooms.length ? `room: ${rooms.join(", ")}` : "",
     "cssclasses:",
     "  - class-note",
+    "  - note-marks",
     "---",
   ].filter(Boolean);
   const line = [...times, ...rooms, ...places, coursePath ? `[[${coursePath.replace(/\.md$/, "")}|课程主页]]` : ""].filter(Boolean).join(" · ");

@@ -37,11 +37,11 @@ for (const file of notes(root).sort()) {
     if (!M.isProblem(doc, i)) return;
     problems++;
     const card = M.problemCard(doc, i);
-    const text = card?.items.some((item) => item.kind === "text"), figure = card?.items.some((item) => item.kind === "figure");
+    const text = card?.items.some((item) => item.kind === "text"), figure = card?.items.some((item) => item.kind !== "text");
     if (!text) { errors++; lines.push(`  ✖ 第 ${h.line + 1} 行「${h.heading}」取不到题面`); }
-    if (!figure) { bare++; lines.push(`  · 第 ${h.line + 1} 行「${h.heading}」没有图`); }
+    if (!figure) { bare++; lines.push(`  · 第 ${h.line + 1} 行「${h.heading}」没有图或代码`); }
   });
   if (lines.length) console.log(`${name}\n${lines.join("\n")}`);
 }
-console.log(`本题卡：${problems} 道题，${errors} 道取不到题面，${bare} 道没有图。`);
+console.log(`本题卡：${problems} 道题，${errors} 道取不到题面，${bare} 道没有图或代码。`);
 if (errors) process.exitCode = 1;

@@ -9,7 +9,7 @@ class Plugin {
   constructor(app,manifest){this.app=app;this.manifest=manifest;}
   async loadData(){return stored.get(this.manifest.id)||null;}
   async saveData(data){if(rejectSave)throw Error('disk full');stored.set(this.manifest.id,JSON.parse(JSON.stringify(data)));}
-  addCommand(){} registerEvent(){} registerInterval(){}
+  addCommand(){} registerEvent(){} registerInterval(){} register(){}
 }
 const original=Module._load;
 Module._load=function(name){if(name==='obsidian')return {Plugin,Modal:class{},Notice:class{}};return original.apply(this,arguments);};

@@ -20,6 +20,7 @@
  * 沉浸阅读把 Obsidian 的左右栏收起、功能区和状态栏藏掉，标签栏和页头淡到悬停才出现；Esc 退出。
  *
  * 7.4 翻页阅读：阅读模式下一屏一页、左右翻，不再上下滚（见 reading-pager.js）。默认开，目录栏顶上一个开关。
+ * 进一篇课堂笔记就是翻页阅读，不管从哪儿进、那个标签页原来在不在编辑（见 enter()）。
  *
  * 本题卡：习题课翻到第三页的解答时，要对照的是题面和图，不是一张缩略图。读到的地方在一道题里，
  * 卡片就是这道题的题面 + 图（图注、题号点名借来的图都在）；讲授的小节是每张图 + 图注 + 引导它的那段话，
@@ -34,6 +35,23 @@ const { Pager } = require("./reading-pager");
 
 const PINNABLE = ".callout, table, .math-block, mjx-container[display=\"true\"], img";
 const IMMERSIVE = "lr-immersive";
+
+/** 讲解分色：给加粗标上 lr-label / lr-term，配色只在 cssclasses 带 note-marks 的笔记里生效（reading-rail.css）。 */
+function markStrong(root) {
+  for (const node of root.querySelectorAll?.("strong") || []) {
+    const block = node.closest("p, li, td, th");
+    if (!block || node.closest("h1, h2, h3, h4, h5, h6")) continue;
+    let lead = true;
+    for (let n = node; n && n !== block && lead; n = n.parentNode)
+      for (let prev = n.previousSibling; prev; prev = prev.previousSibling) if (prev.textContent.trim()) { lead = false; break; }
+    // 松散列表的列表项里还套一层 <p>：这一段是列表项的第一块，也算列表项开头。
+    const item = block.tagName === "LI" ? block : block.parentElement?.closest("li");
+    const inItem = !!item && (item === block || item.querySelector("p") === block);
+    const role = M.strongRole({ lead, inItem, text: node.textContent, after: node.nextSibling?.textContent });
+    node.classList.toggle("lr-label", role === "label");
+    node.classList.toggle("lr-term", role === "term");
+  }
+}
 
 function iconButton(parent, icon, label, action, cls = "") {
   const node = btn(parent, "", action, `lr-icon ${cls}`.trim(), (error) => new Notice(error.message));
@@ -90,11 +108,15 @@ class ReadingRail {
     this.disposed = false;
     this.immersive = false;
     this.restore = null;
+    this.entered = new WeakMap(); // 标签页 → 它最近一次「进来」的笔记路径（见 enter）
+    this.keep = new WeakMap();    // 标签页 → 接下来要留在编辑模式打开的笔记（见 keepEditing）
   }
 
   start() {
     const p = this.p, ws = this.app.workspace;
     for (const event of ["layout-change", "active-leaf-change", "file-open"]) p.registerEvent(ws.on(event, () => this.schedule()));
+    // 进课堂笔记马上切阅读模式，不等上面那 90ms 的合并，免得编辑器先闪一下。
+    p.registerEvent(ws.on("file-open", () => this.enter(ws.activeLeaf)));
     p.registerEvent(ws.on("editor-change", (editor, info) => {
       const m = [...this.mounts.values()].find((mount) => mount.leaf.view === info || mount.leaf.view?.editor === editor);
       if (m) this.rescanSoon(m);
@@ -105,6 +127,11 @@ class ReadingRail {
     p.registerEvent(this.app.vault.on("rename", (file, old) => {
       const pins = this.settings().pins;
       if (pins?.[old]) { pins[file.path] = pins[old]; delete pins[old]; this.save(); }
+      // 改名（连同改所在文件夹的名）不算换了一篇：正在编辑的笔记改个名，不该被切回阅读模式。
+      for (const leaf of ws.getLeavesOfType("markdown")) {
+        const was = this.entered.get(leaf);
+        if (was === old || was?.startsWith(old + "/")) this.entered.set(leaf, file.path + was.slice(old.length));
+      }
       this.schedule();
     }));
     p.registerEvent(this.app.vault.on("delete", (file) => {
@@ -116,6 +143,7 @@ class ReadingRail {
     p.registerMarkdownPostProcessor((root, ctx) => {
       if (!ctx.sourcePath?.includes("/课堂笔记/") || root.closest?.(".lr-rail,.lr-side,.lr-figure-modal")) return;
       this.sections.set(root, ctx);
+      markStrong(root);
     });
     p.registerEvent(ws.on("editor-menu", (menu, editor, info) => {
       const m = this.mountOf(info?.leaf) || [...this.mounts.values()].find((mount) => mount.leaf.view === info);
@@ -184,13 +212,15 @@ class ReadingRail {
     if (this.disposed) return;
     const valid = new Set();
     for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      // file-open 只报活动的那个标签页；别的标签页换了笔记，在这里补上。
+      this.enter(leaf);
       const view = leaf.view, host = view?.contentEl, mode = view?.getMode?.();
       if (!host || !M.eligible(view.file) || !["source", "preview"].includes(mode)) continue;
       valid.add(leaf);
       let m = this.mounts.get(leaf);
       if (m && (m.path !== view.file.path || m.host !== host)) { this.unmount(m); m = null; }
       if (!m) { m = this.mount(leaf, host); this.mounts.set(leaf, m); }
-      if (m.mode !== mode) { m.mode = mode; this.hideFloat(m); this.rescan(m); this.page(m); }
+      if (m.mode !== mode) { m.mode = mode; this.hideFloat(m); this.rescan(m); this.page(m); this.paintPaged(m); }
     }
     for (const [leaf, m] of this.mounts) if (!valid.has(leaf)) { this.unmount(m); this.mounts.delete(leaf); }
     // 沉浸只属于课堂笔记：切到别的页就退出，免得把整个 Obsidian 留在一个藏了功能区的状态里。
@@ -498,14 +528,14 @@ class ReadingRail {
     if (this.settings().follow === false) return null;
     const card = M.card(m.doc, m.activeIndex, m.top);
     if (!card) return null;
-    const problem = card.kind === "problem", current = card.items[card.current];
+    const problem = card.kind === "problem", current = card.items[card.current] || card.items.find((item) => item.kind !== "text") || card.items[0];
     return {
       kind: "follow", problem, key: `follow\n${card.index}\n${card.markdown}`,
-      title: problem ? "本题" : "本节题图", markdown: card.markdown, items: card.items, current: card.current,
+      title: M.cardTitle(card), markdown: card.markdown, items: card.items, current: card.current,
       context: M.pageOf(card.heading).title, line: card.line,
-      // 钉住：一道题钉整道题；讲授小节钉当前那张图（连同图注和引导语）。
+      // 钉住：一道题钉整道题；讲授小节钉当前那张图或那段代码（连同图注和引导语）。
       pin: problem ? { markdown: card.markdown, label: "题目", line: card.line }
-        : { markdown: M.itemMarkdown(current || card.items[0]), label: "图", line: (current || card.items[0]).line },
+        : { markdown: M.itemMarkdown(current), label: current.kind === "code" ? "代码" : "图", line: current.line },
     };
   }
   /** 放大查看：一道题放大整道题；讲授小节放大当前那张图。 */
@@ -540,10 +570,12 @@ class ReadingRail {
       m.cardBody.replaceChildren();
       m.cardBody.hidden = true;
       m.cardNote.hidden = true;
-      m.cardKind.textContent = "本节题图";
+      // 编程课的笔记里有代码块：这一栏跟的是图和代码。
+      const code = !!m.doc?.codes?.length;
+      m.cardKind.textContent = code ? "本节图与代码" : "本节题图";
       m.empty.textContent = this.settings().follow === false
         ? "题图跟随已关闭。图、公式、表格悬停时点「钉住」，会固定在这里。"
-        : "这一节没有图。" + (this.settings().pinnedOnce ? "" : "图、公式、表格悬停时点「钉住」，可以固定在这里对照着读。");
+        : (code ? "这一节没有图和代码。" : "这一节没有图。") + (this.settings().pinnedOnce ? "" : "图、公式、表格悬停时点「钉住」，可以固定在这里对照着读。");
       return;
     }
     m.cardBody.hidden = false;
@@ -553,7 +585,7 @@ class ReadingRail {
     m.cardContext.hidden = !shown.context;
     m.cardNote.textContent = shown.alt || "";
     m.cardNote.hidden = !shown.alt;
-    relabel(m.pinButton, shown.kind === "pin" ? "pin-off" : "pin", shown.kind === "pin" ? "取消钉住" : shown.problem ? "钉住这道题" : "钉住这张图");
+    relabel(m.pinButton, shown.kind === "pin" ? "pin-off" : "pin", shown.kind === "pin" ? "取消钉住" : shown.problem ? "钉住这道题" : shown.pin?.label === "代码" ? "钉住这段代码" : "钉住这张图");
     m.owner = markdownOwner();
     if (shown.items) this.paintItems(m, shown);
     else {
@@ -575,12 +607,18 @@ class ReadingRail {
     const body = m.cardBody;
     body.replaceChildren();
     body.classList.add("is-cards");
-    body.classList.toggle("is-multi", shown.items.filter((item) => item.kind === "figure").length > 1);
+    body.classList.toggle("is-multi", shown.items.filter((item) => item.kind !== "text").length > 1);
     const render = (parent, tag, cls, markdown) => renderMarkdown(this.app, m.owner, el(parent, tag, cls), markdown, m.path);
     m.itemNodes = shown.items.map((item, index) => {
       if (item.kind === "text") { const node = el(body, "div", "lr-stem"); renderMarkdown(this.app, m.owner, node, item.markdown, m.path); return node; }
-      const node = el(body, "figure", "lr-fig");
+      const node = el(body, "figure", item.kind === "code" ? "lr-fig lr-code" : "lr-fig");
       node.dataset.index = String(index);
+      // 代码：先是引导它的那段话（「来源……」「**官方写法**」），再是代码本身。
+      if (item.kind === "code") {
+        if (item.lead) render(node, "div", "lr-fig-text", item.lead);
+        render(node, "div", "lr-code-body", item.markdown);
+        return node;
+      }
       render(node, "div", "lr-fig-image", item.markdown);
       if (item.caption) render(node, "figcaption", "lr-fig-caption", item.caption);
       else if (item.alt) el(node, "figcaption", "lr-fig-caption", item.alt);
@@ -783,18 +821,57 @@ class ReadingRail {
   paged() { return this.settings().paged !== false; }
   /** 只在阅读模式翻页。编辑模式要打字，方向键和空格是编辑器的。 */
   page(m) { m.pager.set(this.paged() && m.mode === "preview"); }
+
+  /**
+   * 进一篇课堂笔记就是翻页阅读。库的默认打开方式虽然是阅读模式，可它只管新开的标签页：
+   * 在同一个标签页里点链接、从文件列表或快速切换打开，Obsidian 沿用这个标签页原来的模式——
+   * 上一篇在编辑，这一篇也进编辑，翻页就没了。所以按「这个标签页换了一篇」来切，不按模式：
+   * 进来之后按 Ctrl+E 改成编辑是自己要改，同一篇里不会被切回去。明说要编辑的入口先调 keepEditing。
+   */
+  enter(leaf) {
+    const view = leaf?.view, path = view?.file?.path || "";
+    if (!leaf || this.entered.get(leaf) === path) return;
+    this.entered.set(leaf, path);
+    const keep = this.keep.get(leaf);
+    if (keep?.path === path) { this.keep.delete(leaf); if (Date.now() < keep.until) return; }
+    if (!path || !this.paged() || !M.eligible(view.file) || view.getMode?.() !== "source") return;
+    this.toReading(leaf, path).catch((error) => new Notice(error.message));
+  }
+  /**
+   * 这个标签页接下来打开 path 时留在编辑模式：刚建的空笔记、「在 Obsidian 中编辑」。
+   * 要在打开之前调——打开要读盘，中间 sync 随时会跑。十秒内没打开就作废。
+   */
+  keepEditing(leaf, path) {
+    if (leaf && path && this.entered.get(leaf) !== path) this.keep.set(leaf, { path, until: Date.now() + 10000 });
+  }
+  /**
+   * 切到阅读模式，和 Ctrl+E 一样把焦点交给阅读视图——焦点留在藏起来的编辑器里，方向键和空格翻不了页。
+   * 后台的标签页不抢焦点。标签页还在忙着打开这一篇时，setViewState 直接返回、什么都不做，
+   * 所以切完看一眼，没切过去就隔一会儿再试。
+   */
+  async toReading(leaf, path, tries = 5) {
+    const view = leaf.view, state = leaf.getViewState?.();
+    if (this.disposed || !state || view?.file?.path !== path || view.getMode?.() !== "source") return;
+    const focus = leaf === this.app.workspace.activeLeaf ? { focus: true } : undefined;
+    await leaf.setViewState({ ...state, state: { ...state.state, mode: "preview" } }, focus);
+    if (tries > 1 && leaf.view?.file?.path === path && leaf.view.getMode?.() === "source")
+      setTimeout(() => this.toReading(leaf, path, tries - 1).catch((error) => new Notice(error.message)), 120);
+  }
+  /**
+   * 书本图标和命令。阅读模式里是总开关：翻页 ↔ 上下滚动，所有课堂笔记一起换。
+   * 编辑模式里点它是想翻着读这一篇：切到阅读模式，翻页关着就顺手打开。
+   * 原来一律把总开关取反——翻页本来开着，在编辑模式里一点反倒关掉了，之后进哪篇都不翻页。
+   */
   togglePaged(m) {
+    if (m.mode === "source" && this.paged()) return this.toReading(m.leaf, m.path);
     this.settings().paged = !this.paged();
     for (const mount of this.mounts.values()) { this.page(mount); this.paintPaged(mount); }
-    // 在编辑模式里打开翻页，就是想翻着读：顺手切到阅读模式。
-    if (this.paged() && m.mode === "source") {
-      const leaf = m.leaf, state = leaf.getViewState?.();
-      if (state) leaf.setViewState({ ...state, state: { ...state.state, mode: "preview" } }).catch((error) => new Notice(error.message));
-    }
+    if (this.paged() && m.mode === "source") this.toReading(m.leaf, m.path).catch((error) => new Notice(error.message));
     return this.save();
   }
+  /** 按下 = 这一篇正在翻页。编辑模式不翻页，图标就不按下，点它是「翻页阅读」。 */
   paintPaged(m) {
-    const on = this.paged();
+    const on = this.paged() && m.mode === "preview";
     relabel(m.pageButton, "book-open", on ? "改回上下滚动" : "翻页阅读");
     m.pageButton.setAttribute("aria-pressed", String(on));
   }

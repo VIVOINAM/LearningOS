@@ -57,24 +57,128 @@ const BACKDROPS = {
  * measure() 会断言实际量到的锚点数不少于 minAnchors，否则选择器改名之后
  * 闸门会一声不响地什么都不量，然后报「全部达标」。
  */
-const ANCHORS = [
+// 今日页（7.5.5 今日页重构方案）。原来的「卡内主标」「统计瓦片」「今天的课 · 课名 / 教室」换成新结构的
+// 此刻、块标题、课行、笔记状态、欠账、今天那一行、在学——锚点换，数量不减，阈值不动。
+const TODAY_ANCHORS = [
   ["页标题", ".os-heading h1", "页面底"],
   ["页副标题", ".os-page-status", "页面底"],
   ["左栏品牌", ".os-wordmark", "左栏玻璃"],
   ["挂件标题", ".ow-title", "左栏玻璃"],
-  ["卡内主标", ".os-panel-head h2", "玻璃卡"],
-  ["任务标题", ".os-task-title", "玻璃卡"],
-  ["任务元数据", ".os-row-meta", "玻璃卡"],
-  ["统计瓦片说明", ".os-stat-tile span", "凹陷瓦片"],
-  ["统计瓦片读数", ".os-stat-tile strong", "凹陷瓦片"],
-  ["热力格子", ".os-heat-cell", "玻璃卡"],
+  ["此刻 · 提示", ".os-today-now-kicker", "填充块"],
+  ["此刻 · 标题", ".os-today-now-title", "填充块"],
+  ["此刻 · 说明", ".os-today-now-meta", "填充块"],
+  ["块标题", ".os-today-block-head h3", "填充块"],
+  // 「还欠什么」里的作业和行动页是同一种行（task-view.js）。
+  ["任务标题", ".os-trow-title", "填充块"],
+  ["任务药丸", ".os-trow-pills .os-pill", "淡底药丸"],
+  // 课行。没课的日子是下一个上课日的课，也是这几样——量不到的锚点不算数，防空转靠 minAnchors。
+  ["课行 · 时间", ".os-today-row-time strong", "填充块"],
+  ["课行 · 课名", ".os-today-course", "填充块"],
+  ["课行 · 教室", ".os-today-row-main>span", "填充块"],
+  ["笔记状态", ".os-today-row-end .os-pill", "淡底药丸"],
+  ["欠账 · 类别", ".os-today-kind", "填充块"],
+  ["今天读数", ".os-today-numbers", "填充块"],
+  ["在学", ".os-today-bound", "填充块"],
+  ["热力格子", ".os-heat-cell", "填充块"],
   ["分段选中", ".os-modes .os-mode.is-active", "玻璃药丸"],
   ["分段未选", ".os-modes .os-mode:not(.is-active)", "玻璃槽"],
   ["页脚", ".os-footer", "页面底"],
-  // 「今天的课」。没课的日子这两行不存在，那天就不量——量不到的锚点不算数，
-  // 防空转靠的是 minAnchors，不靠每一条都在。
-  ["今天的课 · 课名", ".os-class-row-main strong", "玻璃卡"],
-  ["今天的课 · 教室", ".os-class-row-main span", "玻璃卡"],
+];
+// measure() 不给锚点表时量的就是今日页（smoke-visual 默认那一趟在今日页上量）。
+const ANCHORS = TODAY_ANCHORS;
+
+/**
+ * 行动页（行动模块重构方案 · 三）：分组头、行标题、课程药丸、截止药丸、列表栏；任务卡另一张表。
+ * 课程药丸压在课程色淡底上，截止药丸是 alert 组——两样都是「看一眼就要认出」的状态。
+ */
+const ACTION_ANCHORS = [
+  ["分组头", ".os-action-group-head", "玻璃卡"],
+  ["任务行标题", ".os-action-groups .os-trow-title", "玻璃卡"],
+  ["课程药丸", ".os-action-groups .os-pill.is-course", "课程色药丸"],
+  ["截止药丸", ".os-action-groups .os-pill.is-alert", "alert 药丸"],
+  ["中性药丸", ".os-action-groups .os-pill.is-quiet", "填充药丸"],
+  ["列表栏", ".os-action-list:not(.is-active) .os-action-list-label", "玻璃卡"],
+  ["列表栏选中", ".os-action-list.is-active .os-action-list-label", "卡面"],
+];
+const ACTION_CARD_ANCHORS = [
+  ["任务卡标题", ".os-task-card .os-card-title", "卡面"],
+  ["任务卡标签", ".os-task-card .os-card-label", "填充块"],
+  ["任务卡选项", ".os-task-card .os-card-choice:not(.is-active)", "卡面按钮"],
+  ["任务卡选中", ".os-task-card .os-card-choice.is-active", "实色按钮"],
+  ["任务卡来源", ".os-task-card .os-card-source-path", "卡面"],
+];
+
+/**
+ * 学习页（学习页重构方案）：总览表和课程主页。课程主页的块是 --os-fill 填充，
+ * 块里的次要字（提示、小标题、读到哪）最容易在亮壁纸上变淡，都各量一个。
+ */
+const LEARN_ANCHORS = [
+  ["总览 · 表头", ".os-learn-thead span", "玻璃卡"],
+  ["总览 · 课名", ".os-learn-row .os-learn-cell.is-name strong", "玻璃卡"],
+  ["总览 · 空读数", ".os-learn-row .os-learn-cell.is-none", "玻璃卡"],
+  ["总览 · 需巩固", ".os-learn-weak", "玻璃卡"],
+  ["总览 · 下学期", ".os-learn-later", "玻璃卡"],
+  ["列表栏", ".os-learn-lists .os-action-list:not(.is-active) .os-action-list-label", "玻璃卡"],
+  ["主页 · 身份行", ".os-learn-id", "玻璃卡"],
+  ["主页 · 块标题", ".os-learn-block-head h3", "填充块"],
+  ["主页 · 笔记状态", ".os-learn-note .os-pill", "状态药丸"],
+  ["主页 · 笔记时间", ".os-learn-note-meta>span:not(.os-pill)", "填充块"],
+  ["主页 · 笔记日期", ".os-learn-date small", "填充块"],
+  ["主页 · 图例", ".os-learn-legend-text", "填充块"],
+  ["主页 · 小标题", ".os-learn-sub", "填充块"],
+  ["主页 · 提示", ".os-learn-hint", "填充块"],
+  ["主页 · 等 agent", ".os-learn-wait", "填充块"],
+  ["主页 · 文件夹", ".os-learn-folder-count", "卡面药丸"],
+  ["主页 · 读到哪", ".os-learn-book .os-learn-meta", "填充块"],
+  ["书架 · 读到哪", ".os-shelf-section .os-learn-meta", "玻璃卡"],
+  ["书架 · 索引标题", ".os-shelf-md h4, .os-shelf-md h3", "玻璃卡"],
+  ["书架 · 索引链接", ".os-shelf-md a.internal-link", "玻璃卡"],
+  ["书架 · 链接旁读到哪", ".os-shelf-progress", "玻璃卡"],
+];
+
+/** 学习进展（7.5.6）：总览表、学期条、周趋势、一门课的时间线。笔记卡另一张表，要先把卡打开。 */
+const PROGRESS_ANCHORS = [
+  ["学期条 · 读数", ".os-progress-stat b", "填充块"],
+  ["学期条 · 标签", ".os-progress-stat span", "填充块"],
+  ["提示条", ".os-progress-notice p", "填充块"],
+  ["总览 · 表头", ".os-progress-thead span", "玻璃卡"],
+  ["总览 · 课名", ".os-progress-row .os-progress-cell.is-name strong", "玻璃卡"],
+  ["总览 · 章数", ".os-progress-outline-count", "玻璃卡"],
+  ["总览 · 测过几个", ".os-progress-row .os-progress-sub", "玻璃卡"],
+  ["总览 · 空读数", ".os-progress-row .os-progress-cell.is-none", "玻璃卡"],
+  ["总览 · 精简笔记", ".os-progress-outcome-link>span:first-child", "玻璃卡"],
+  ["总览 · 未收", ".os-progress-row .os-progress-wait", "玻璃卡"],
+  ["总览 · 下一步", ".os-progress-row .os-progress-next", "玻璃卡"],
+  ["周趋势 · 课名", ".os-progress-trend-name:not(.is-axis)>span:last-child", "填充块"],
+  ["周趋势 · 周号", ".os-progress-week-no", "填充块"],
+  ["列表栏", ".os-progress .os-action-list:not(.is-active) .os-action-list-label", "玻璃卡"],
+];
+const PROGRESS_COURSE_ANCHORS = [
+  ["身份行", ".os-progress .os-learn-id", "玻璃卡"],
+  ["事实药丸", ".os-progress-head .os-pill.is-quiet", "卡面药丸"],
+  ["块标题", ".os-progress-notes .os-learn-block-head h3", "填充块"],
+  ["笔记标题", ".os-progress-outcome-main strong", "填充块"],
+  ["笔记提示", ".os-progress-outcome-cue", "填充块"],
+  ["笔记日期", ".os-progress-outcome .os-learn-date small", "填充块"],
+  ["章日期", ".os-progress-chapter-date", "填充块"],
+  ["章名", ".os-progress-chapter-head h4", "填充块"],
+  ["概念日期", ".os-progress-concept-date", "填充块"],
+  ["概念名", ".os-progress-concept-title", "填充块"],
+  ["档位", ".os-progress-concept:not(.is-review) .os-progress-level>span", "填充块"],
+  ["档位 · 需巩固", ".os-progress-concept.is-review .os-progress-level>span", "填充块"],
+  ["里程碑", ".os-progress-milestone-main span", "卡面"],
+  ["等 agent", ".os-progress-summary .os-learn-wait", "填充块"],
+  ["没讲的章", ".os-progress-planned>summary", "填充块"],
+];
+const PROGRESS_CARD_ANCHORS = [
+  ["卡 · 出处", ".os-progress-card .os-card-where", "卡片底"],
+  ["卡 · 标题", ".os-progress-card-title", "卡片底"],
+  ["卡 · 截至", ".os-progress-card>.os-card-note", "卡片底"],
+  ["卡 · 未收", ".os-progress-card .os-card-conflict", "暖色条"],
+  ["卡 · 先想一想", ".os-progress-cue .os-card-label", "填充块"],
+  ["卡 · 提示", ".os-progress-cue-text", "填充块"],
+  ["卡 · 小节", ".os-progress-section>summary", "卡片底"],
+  ["卡 · 正文", ".os-progress-md", "卡片底"],
 ];
 
 /** 课表页自己的一张表。课块是实色，照理不受壁纸影响——这张表就是来证明「照理」的。 */
@@ -95,6 +199,36 @@ const SCHEDULE_ANCHORS = [
  * 控件和概念卡压在玻璃和卡面上。四档各量一个节点，未学章是虚线框。
  * 选中概念时其余节点故意变淡，那不是要读的字，所以这张表在没有选中时量，卡片另一张表量。
  */
+// 朗读页（7.6.0）：正在读那一条、朗读内容、右栏设置。块都是填充底，文本框和下拉框是近白的面。
+const READER_ANCHORS = [
+  ["页标题", ".os-heading h1", "页面底"],
+  ["页副标题", ".os-page-status", "页面底"],
+  ["正在读 · 提示", ".osr-kicker>span:last-child", "填充块"],
+  ["正在读 · 句子", ".osr-line", "填充块"],
+  ["正在读 · 下一句", ".osr-next", "填充块"],
+  ["停止", ".osr-stop", "玻璃药丸"],
+  ["块标题", ".osr-block-head h3:not([hidden])", "填充块"],
+  ["句数与时长", ".osr-count", "填充块"],
+  ["朗读内容", ".osr-textarea", "近白面"],
+  ["提示", ".osr-hint:not([hidden])", "填充块"],
+  ["设置名", ".osr-field-label", "填充块"],
+  ["设置值", ".osr-field-value", "填充块"],
+  ["音色", ".osr-select", "近白面"],
+  ["定时选中", "[aria-label=\"定时停止\"] button.is-active", "玻璃药丸"],
+  ["定时未选", "[aria-label=\"定时停止\"] button:not(.is-active)", "玻璃槽"],
+  ["说明", ".osr-note", "填充块"],
+  // 7.6.2 朗读稿：正在读那一条上的篇名和课程药丸，列表里的组名、稿名、句数、状态药丸。
+  ["篇名", ".osr-source-title", "填充块"],
+  ["课程药丸", ".osr-source-course", "淡底药丸"],
+  ["打开稿件", ".osr-link", "玻璃药丸"],
+  ["课程 · 选中", ".osr-course.is-active", "玻璃药丸"],
+  ["课程 · 未选", ".osr-course:not(.is-active)", "玻璃槽"],
+  ["列表 · 稿名", ".osr-script-title", "填充块"],
+  ["列表 · 句数", ".osr-script-meta", "填充块"],
+  ["列表 · 状态", ".osr-script-state", "淡底药丸"],
+  ["分段 · 朗读稿", ".osr-tabs button.is-active", "玻璃药丸"],
+];
+
 const MAP_ANCHORS = [
   ["导图 · 课程", ".os-mind-node.is-root", "实色节点"],
   ["导图 · 章", ".os-mind-node.is-chapter:not(.is-planned)", "实色节点"],
@@ -221,7 +355,7 @@ function report(rows) {
   return { bad, worst, combos };
 }
 
-module.exports = { BACKDROPS, ANCHORS, SCHEDULE_ANCHORS, MAP_ANCHORS, MAP_CARD_ANCHORS, MIN, measure, report, ratio, luminance };
+module.exports = { BACKDROPS, ANCHORS, TODAY_ANCHORS, READER_ANCHORS, ACTION_ANCHORS, ACTION_CARD_ANCHORS, LEARN_ANCHORS, PROGRESS_ANCHORS, PROGRESS_COURSE_ANCHORS, PROGRESS_CARD_ANCHORS, SCHEDULE_ANCHORS, MAP_ANCHORS, MAP_CARD_ANCHORS, MIN, measure, report, ratio, luminance };
 
 /* ---------------- 独立模式 ---------------- */
 
@@ -234,14 +368,14 @@ const STANDALONE = `<div class="os-root" style="height:100vh"><div class="os-app
    <div class="ow-card"><div class="ow-title">时间</div></div></div>
  <div class="os-main">
   <div class="os-header"><div class="os-heading"><h1>今日</h1>
-    <div class="os-page-status">9月19日星期六 · 把今天，留给重要的事。</div></div></div>
+    <div class="os-page-status">9月30日 周三 · 第 3 周 · 3 门课，下一节 12:15</div></div></div>
   <div class="os-content">
    <div class="os-panel" style="margin-bottom:16px">
     <div class="os-panel-head"><h2>下一步行动</h2></div>
     <div class="os-panel-body">
       <div class="os-task-title">复习伯努利方程的适用条件</div>
       <div class="os-row-meta">本周学习计划</div>
-      <div class="os-stat-tiles"><div class="os-stat-tile"><strong>30</strong><span>专注分钟</span></div></div>
+      <p class="os-today-numbers">专注<strong>30</strong>分</p>
     </div></div>
    <div class="os-panel os-focus"><div class="os-panel-body">
     <div class="os-modes" style="width:260px">

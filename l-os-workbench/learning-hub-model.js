@@ -2,7 +2,8 @@
 const {scan}=require('./reading-rail-model');
 const {isSummaryNote,summaryEntry}=require('./summary-notes');
 const LEVELS={unknown:'待自评',review:'需巩固',understood:'已理解',applied:'能应用'};
-const OUTCOME_TYPES={recall:'记忆笔记',concept:'概念总结',formula:'公式',method:'解题方法'};
+// stage：agent 按阶段写的「阶段总结」，一门课一段时间一份（7.5.6）。
+const OUTCOME_TYPES={stage:'阶段总结',recall:'记忆笔记',concept:'概念总结',formula:'公式',method:'解题方法'};
 /*
  * 标题怎样才算一个知识点。按库里真实的课堂笔记定的：九篇笔记原样解析出来，静力学一门就有 83 个「知识点」，
  * 其中一大半是学习指引（一页速查、自测、官方来源与对照阅读、课后作业、运行方法与验证记录……）
@@ -96,7 +97,9 @@ function buildMap(topics,state={}) {
 function outcomeEntry(file,fm={}) {
   if(file.extension!=='md'||fm.type!=='learning-outcome')return null;
   return {file,path:file.path,title:fm.title||file.basename,course:String(fm.course||''),kind:Object.hasOwn(OUTCOME_TYPES,fm.kind)?fm.kind:'concept',
-    cue:String(fm.cue||fm.title||file.basename),concept:String(fm.concept||''),concepts:Array.isArray(fm.concepts)?fm.concepts.map(String):(fm.concept?[String(fm.concept)]:[]),source:String(fm.source||''),updatedAt:file.stat?.mtime||0};
+    cue:String(fm.cue||fm.title||file.basename),concept:String(fm.concept||''),concepts:Array.isArray(fm.concepts)?fm.concepts.map(String):(fm.concept?[String(fm.concept)]:[]),source:String(fm.source||''),updatedAt:file.stat?.mtime||0,
+    // 截至哪天的课（agent 写，YYYY-MM-DD）。旧文件没有，学习进展从标题、修改时间推（progress-model 的 outcomeDate）。
+    asof:/^\d{4}-\d{2}-\d{2}$/.test(String(fm.asof||''))?String(fm.asof):''};
 }
 function outcomeMarkdown({title,course,kind='recall',cue='',concept='',concepts=[],source='',body}) {
   if(!String(title||'').trim())throw Error('请填写成果标题');
@@ -110,22 +113,5 @@ function withStatus(state,key,status) {
   if(!Object.hasOwn(LEVELS,status))throw Error('未知掌握状态');
   return {...state,statuses:{...state.statuses,[key]:status}};
 }
-// 按课程取最新证据；同名概念不能跨课程串档。自评不充当自测验证。
-function courseProgress(graph,records=[]){
-  const latest=new Map();
-  for(const r of records)if(String(r.course)===String(graph.course)){
-    const prev=latest.get(r.concept);if(!prev||String(r.at)>=String(prev.at))latest.set(r.concept,r);
-  }
-  const result={applied:[],understood:[],review:[],self:[],pending:0};
-  for(const c of graph.concepts||[]){
-    if(c.retired)continue;
-    const r=latest.get(c.id),entry={...c,record:r};
-    const tested=r?.source==='quiz'&&(r.basis?.questions||[]).length>0;
-    if(r?.level==='review')result.review.push(entry);
-    else if(tested&&['applied','understood'].includes(r.level))result[r.level].push(entry);
-    else if(['applied','understood'].includes(r?.level))result.self.push(entry);
-    else result.pending++;
-  }
-  return result;
-}
-module.exports={LEVELS,OUTCOME_TYPES,nodeKey,titleOf,topicsFromNote,buildMap,outcomeEntry,outcomeMarkdown,withStatus,courseProgress};
+// 学习进展按课汇总掌握度的那套（按课程取最新证据、自评不充当自测验证）7.5.6 挪进了 progress-model.js。
+module.exports={LEVELS,OUTCOME_TYPES,nodeKey,titleOf,topicsFromNote,buildMap,outcomeEntry,outcomeMarkdown,withStatus};

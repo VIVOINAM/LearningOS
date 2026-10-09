@@ -1,0 +1,8 @@
+{
+  "id": "l-os-reader",
+  "name": "L-OS 背景朗读",
+  "minAppVersion": "1.5.0",
+  "description": "把一段文字交给系统语音在后台读：连续朗读、循环、定时停止。入口在工作台左栏「朗读」。",
+  "author": "L-OS",
+  "isDesktopOnly": true
+}

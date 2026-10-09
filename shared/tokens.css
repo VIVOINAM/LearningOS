@@ -41,6 +41,19 @@
   --os-sage: #0062CC;
   --os-accent-ink: #FFFFFF;
   --os-danger: #C4001A;
+  /* 课堂笔记讲解分色（cssclasses 带 note-marks 的笔记）：术语青、强调橙红、结论淡黄底。
+     青色不用系统蓝：蓝已经给了链接，插图里的蓝又是「已知荷载」。 */
+  --os-note-term: #0F766E;
+  --os-note-emph: #B4461B;
+  --os-note-mark: rgba(255, 196, 0, 0.30);
+  /* 图文卡的卡图角色色（tools/visual-cards/svgkit.py 的 vc-* 类）：
+     载荷蓝、反力红、剪力青、弯矩紫、要看的那一处橙，辅助线灰。 */
+  --os-vc-mut: #9AA1AB;
+  --os-vc-ld: #2563EB;
+  --os-vc-rx: #DC2626;
+  --os-vc-tv: #0F9488;
+  --os-vc-mv: #7C3AED;
+  --os-vc-hl: #EA580C;
 
   /* ---- 液态玻璃 ----
      iOS 27 相对 26 的三处改动，这里各对应一个令牌：
@@ -192,6 +205,15 @@ body.theme-dark {
   --os-sage: #4DA3FF;
   --os-accent-ink: #0E0E11;
   --os-danger: #FF7A70;
+  --os-note-term: #5CC8BA;
+  --os-note-emph: #FF946A;
+  --os-note-mark: rgba(255, 204, 0, 0.22);
+  --os-vc-mut: #6B7280;
+  --os-vc-ld: #60A5FA;
+  --os-vc-rx: #F87171;
+  --os-vc-tv: #2DD4BF;
+  --os-vc-mv: #A78BFA;
+  --os-vc-hl: #FB923C;
 
   /* 深色的玻璃：暗边要更深才分得出（iOS 27 深色下那道边最明显），高光收到很淡。
      钳位方向相反：往墨压，brightness 小于 1。 */

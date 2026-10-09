@@ -1,0 +1,188 @@
+/* ---------- 背景朗读（7.6.0） ----------
+   和今日页同一种构图：左边「正在读」一条（全页唯一的大字、唯一的实心按钮，左缘 4px 强调色），
+   下面是朗读内容；右边一栏是声音和播放。块是填充底、无描边、--os-r-inner；块上的小字走 --os-body。
+   这块 DOM 由本插件画，工作台只给一个宿主，所以这里不借工作台的 .os-button，样式只读 --os-* 令牌。
+   面板至少撑满宿主，内容比宿主高时跟着长，由宿主去滚；容器窄于 760 时右栏挪到下面。 */
+
+/* 宽屏时整块正好是宿主的高度（flex 收缩、min-height:0），整页不滚：朗读稿列表在自己的块里滚，
+   右栏收紧到一屏放下。窄于 760 时一栏竖排，内容溢出这块、由宿主整页滚。 */
+.osr {flex:1 1 auto;display:flex;flex-direction:column;min-width:0;min-height:0;container:osr / inline-size;color:var(--os-ink);font-size:var(--fs-body)}
+.osr * {box-sizing:border-box}
+.osr-layout {flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,300px);grid-template-rows:minmax(0,1fr);gap:14px;min-height:0}
+.osr-stage {display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0}
+/* 右栏正常一屏放下；窗口矮到放不下时才在栏里滚，不带着整页。 */
+.osr-side {display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+
+/* 按钮一律自己清干净：Obsidian 的默认按钮带底色和阴影。 */
+.osr button {appearance:none;-webkit-appearance:none;border:0;box-shadow:none;margin:0;cursor:pointer;font:inherit;line-height:1.3;
+  transition:background .2s var(--os-ease),color .2s var(--os-ease),transform .2s var(--os-ease),filter .2s var(--os-ease)}
+.osr button:disabled {opacity:.4;cursor:default}
+.osr button:focus-visible,.osr select:focus-visible,.osr input:focus-visible,.osr textarea:focus-visible {outline:2px solid var(--os-accent);outline-offset:2px}
+.osr-icon {display:inline-flex;align-items:center;justify-content:center;flex:none}
+.osr-icon svg {width:18px;height:18px;stroke-width:1.8}
+
+/* ---- 正在读 ---- */
+.osr-now {display:flex;flex-direction:column;gap:6px;flex:none;min-width:0;padding:18px 22px 16px 26px;border-radius:var(--os-r-inner);
+  background:var(--os-fill);box-shadow:inset 4px 0 0 var(--os-accent)}
+.osr-now.is-alert {box-shadow:inset 4px 0 0 var(--os-danger)}
+.osr .osr-kicker {display:flex;align-items:center;gap:8px;margin:0;font-size:var(--fs-meta);font-weight:600;color:var(--os-body);min-width:0;overflow-wrap:anywhere}
+/* 出错时那句话放进实心的淡红药丸：危险色的小字直接压在填充块上，和上面那条一样在亮壁纸下不够。 */
+.osr-now.is-alert .osr-kicker>span:last-child {padding:2px 9px;border-radius:var(--os-r-pill);background:var(--os-pill-alert-bg);color:var(--os-pill-alert-ink)}
+.osr .osr-line {margin:4px 0 0;font-family:var(--os-display);font-size:calc(var(--fs-title) * 1.35);font-weight:600;line-height:1.4;letter-spacing:-.2px;
+  color:var(--os-ink);overflow-wrap:anywhere;min-height:calc(var(--fs-title) * 1.35 * 1.4 * 2);
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.osr .osr-line.is-placeholder {color:var(--os-body);font-weight:500}
+.osr .osr-next {margin:0;font-size:var(--fs-meta);color:var(--os-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 进度条：看上去仍是一条 4px 的细槽，点得到的范围上下各多 8px；悬停、聚焦、拖动时槽变粗、末端出一颗白钮。 */
+.osr-seek {position:relative;margin:2px 0 -2px;padding:8px 0;cursor:pointer;touch-action:none;outline:0}
+.osr-seek.is-empty {cursor:default}
+.osr-progress {height:4px;border-radius:var(--os-r-pill);background:var(--os-glass-shade);overflow:hidden;transition:height .15s var(--os-ease)}
+.osr-progress-fill {display:block;height:100%;width:0;border-radius:inherit;background:var(--os-accent-2);transition:width .6s var(--os-ease)}
+.osr-thumb {position:absolute;top:50%;left:0;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#fff;pointer-events:none;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.2);opacity:0;transform:scale(.6);transition:opacity .15s var(--os-ease),transform .15s var(--os-ease),left .6s var(--os-ease)}
+.osr-seek:not(.is-empty):hover .osr-progress,.osr-seek:focus-visible .osr-progress,.osr-seek.is-dragging .osr-progress {height:6px}
+.osr-seek:not(.is-empty):hover .osr-thumb,.osr-seek:focus-visible .osr-thumb,.osr-seek.is-dragging .osr-thumb {opacity:1;transform:none}
+.osr-seek:focus-visible .osr-thumb {box-shadow:0 0 0 2px var(--os-accent),0 2px 6px rgba(0,0,0,.2)}
+/* 拖动时跟手，不做缓动。 */
+.osr-seek.is-dragging .osr-progress-fill,.osr-seek.is-dragging .osr-thumb {transition:none}
+.osr-transport {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
+.osr .osr-round {display:grid;place-items:center;width:38px;height:38px;padding:0;border-radius:50%;background:var(--os-glass);color:var(--os-ink);
+  box-shadow:0 0 0 .5px var(--os-glass-rim),var(--os-glass-inset)}
+.osr .osr-round:not(:disabled):hover {background:var(--os-mode-glass)}
+.osr .osr-round:not(:disabled):active,.osr .osr-play:not(:disabled):active {transform:scale(.96)}
+.osr .osr-play {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:132px;min-height:40px;padding:0 22px;border-radius:var(--os-r-pill);
+  background:var(--os-lacquer);color:var(--os-accent-ink);font-size:14px;font-weight:650;letter-spacing:.3px;box-shadow:var(--os-lacquer-glow)}
+.osr .osr-play:not(:disabled):hover {filter:brightness(1.06);transform:translateY(-1px)}
+.osr .osr-play .osr-icon svg {width:16px;height:16px;fill:currentColor}
+/* 停止是玻璃胶囊、正文色，和两颗跳句键同一种。纯文字蓝（iOS plain）压在填充块上，亮壁纸下不够 4.5。 */
+.osr .osr-stop {min-height:38px;padding:0 18px;border-radius:var(--os-r-pill);background:var(--os-glass);color:var(--os-ink);font-weight:600;
+  box-shadow:0 0 0 .5px var(--os-glass-rim),var(--os-glass-inset)}
+.osr .osr-stop:not(:disabled):hover {background:var(--os-mode-glass)}
+
+/* 正在读的时候，标签前三根小竖条跳动；别的时候静止、退成正文色。 */
+.osr-bars {display:inline-flex;align-items:flex-end;gap:2px;width:12px;height:10px;flex:none}
+.osr-bars i {display:block;flex:1;height:100%;border-radius:1px;background:currentColor;opacity:.55;transform-origin:bottom;transform:scaleY(.4)}
+.osr-bars i:nth-child(2) {transform:scaleY(.7)}
+.osr-bars i:nth-child(3) {transform:scaleY(.55)}
+/* 只有竖条变蓝，字还是正文色：强调色的小字压在填充块上，亮壁纸下量到 3.4。 */
+.osr.is-playing .osr-bars {color:var(--os-accent)}
+.osr.is-playing .osr-bars i {opacity:1;animation:osr-bar 1.1s var(--os-ease) infinite alternate}
+.osr.is-playing .osr-bars i:nth-child(2) {animation-delay:-.45s}
+.osr.is-playing .osr-bars i:nth-child(3) {animation-delay:-.8s}
+@keyframes osr-bar {from {transform:scaleY(.3)} to {transform:scaleY(1)}}
+
+/* ---- 块 ---- */
+.osr-block {display:flex;flex-direction:column;gap:12px;flex:none;min-width:0;padding:14px 16px 16px;border-radius:var(--os-r-inner);background:var(--os-fill)}
+.osr-side .osr-block {gap:10px;padding:12px 14px 14px}
+.osr-block.is-text {flex:1;min-height:200px;gap:10px}
+.osr-block-head {display:flex;align-items:center;gap:8px;min-height:24px;flex:none}
+.osr-block.is-text .osr-block-head {align-items:flex-start;flex-wrap:wrap}
+.osr .osr-block-head h3[hidden] {display:none}
+.osr .osr-block-head h3 {margin:0;font-size:var(--fs-body);font-weight:650;letter-spacing:.02em;color:var(--os-ink)}
+.osr-count {margin-left:auto;font-size:var(--fs-meta);color:var(--os-body);white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* 读的是哪一篇：课程药丸、标题、句数时长、打开稿件。 */
+.osr-source {display:flex;align-items:center;gap:8px;min-width:0;margin-bottom:2px}
+.osr-source-course {flex:none;padding:2px 9px;border-radius:var(--os-r-pill);background:var(--os-pill-green-bg);color:var(--os-pill-green-ink);font-size:var(--fs-meta);font-weight:600;white-space:nowrap}
+.osr-source-title {min-width:0;font-size:var(--fs-body);font-weight:650;color:var(--os-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.osr-source.is-manual .osr-source-title {color:var(--os-body);font-weight:550}
+.osr-source .osr-count {margin-left:auto}
+/* 小号玻璃胶囊、正文色：纯文字蓝压在填充块上不够 4.5（同「停止」）。 */
+.osr .osr-link {flex:none;min-height:26px;padding:0 11px;border-radius:var(--os-r-pill);background:var(--os-glass);color:var(--os-ink);font-size:var(--fs-meta);font-weight:600;white-space:nowrap;
+  box-shadow:0 0 0 .5px var(--os-glass-rim),var(--os-glass-inset)}
+.osr .osr-link:not(:disabled):hover {background:var(--os-mode-glass)}
+.osr .osr-link[hidden] {display:none}
+
+/* 朗读稿 / 手动文本两个分段，同一个槽里的两颗胶囊。 */
+/* 比通用的 .osr-segments 规则多一级：后者写在后面，同级时会把两颗胶囊的左右留白压回 4px。 */
+.osr .osr-segments.osr-tabs {display:inline-flex;margin-left:auto}
+.osr .osr-segments.osr-tabs button {flex:none;padding:3px 14px}
+.osr-pane {display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+.osr-pane[hidden] {display:none}
+
+/* 朗读稿列表：一门课一组，一篇一行（标题、句数时长、右边一格状态）。当前那篇是浮起的白行，左缘 3px 强调色。 */
+.osr-list {flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column;gap:2px;margin:0 -6px;padding:0 6px}
+/* 课程胶囊：选中的是浮起的白胶囊（同分段控件），正在读的那门课名字前一个强调色圆点。放不下就折行。 */
+.osr-courses {display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
+.osr-courses[hidden] {display:none}
+.osr .osr-course {display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:3px 12px;border-radius:var(--os-r-pill);background:var(--os-glass-shade);color:var(--os-ink);font-size:12px;font-weight:550;white-space:nowrap}
+.osr .osr-course:hover {background:var(--os-mode-glass)}
+.osr .osr-course.is-active {background:var(--os-mode-glass);color:var(--os-mode-ink);font-weight:650;box-shadow:0 0 0 .5px var(--os-glass-rim),inset 0 1px 0 var(--os-glass-lit),0 2px 6px rgba(0,0,0,.10)}
+.osr .osr-course.is-playing-course::before {content:"";width:6px;height:6px;border-radius:50%;background:var(--os-accent)}
+.osr-course-count {font-weight:500;color:var(--os-body);font-variant-numeric:tabular-nums}
+.osr .osr-script {display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:7px 12px;border-radius:12px;background:transparent;color:var(--os-ink);text-align:left}
+.osr .osr-script:hover {background:var(--os-glass-shade)}
+.osr .osr-script.is-current {background:var(--os-mode-glass);box-shadow:inset 3px 0 0 var(--os-accent),0 0 0 .5px var(--os-glass-rim)}
+.osr-script-main {display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.osr-script-title {font-size:var(--fs-body);font-weight:600;color:var(--os-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.osr-script-meta {font-size:var(--fs-meta);color:var(--os-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.osr-script-state {flex:none;padding:2px 9px;border-radius:var(--os-r-pill);font-size:var(--fs-meta);font-weight:600;white-space:nowrap;color:var(--os-body)}
+.osr-script.is-current .osr-script-state,.osr-script.is-done .osr-script-state {background:var(--os-pill-green-bg);color:var(--os-pill-green-ink)}
+.osr-script.is-partial .osr-script-state {background:var(--os-pill-warm-bg);color:var(--os-pill-warm-ink)}
+.osr-script.is-alert .osr-script-state {background:var(--os-pill-alert-bg);color:var(--os-pill-alert-ink)}
+.osr-script.is-alert .osr-script-title {color:var(--os-body)}
+.osr-empty {display:flex;flex-direction:column;gap:8px;padding:18px 6px;max-width:460px}
+.osr-empty strong {font-size:var(--fs-body);color:var(--os-ink)}
+.osr-empty p {margin:0;font-size:var(--fs-meta);line-height:1.7;color:var(--os-body)}
+.osr-manual-foot {display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.osr .osr-textarea {flex:1;width:100%;min-height:140px;resize:none;padding:12px 14px;border:0;border-radius:12px;background:var(--os-mode-glass);color:var(--os-ink);
+  font:inherit;font-size:14px;line-height:1.8;box-shadow:0 0 0 .5px var(--os-glass-rim)}
+.osr .osr-textarea::placeholder {color:var(--os-muted);opacity:1}
+.osr .osr-hint,.osr .osr-note {margin:0;font-size:var(--fs-meta);line-height:1.7;color:var(--os-body)}
+
+/* ---- 设置 ---- */
+.osr-field {display:flex;flex-direction:column;gap:6px;min-width:0}
+.osr-field-top {display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0}
+/* 名字不折行（原来「读完以后」被右边那行长字挤成两行），右边的值放不下就省略。 */
+.osr-field-label {flex:none;font-size:var(--fs-body);font-weight:550;color:var(--os-ink);white-space:nowrap}
+.osr-field-value {min-width:0;font-size:var(--fs-meta);color:var(--os-body);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.osr .osr-select {width:100%;min-width:0;min-height:34px;padding:6px 28px 6px 12px;border:0;border-radius:10px;background-color:var(--os-mode-glass);color:var(--os-ink);
+  font:inherit;font-size:var(--fs-body);box-shadow:0 0 0 .5px var(--os-glass-rim);appearance:none;-webkit-appearance:none;text-overflow:ellipsis;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-position:right 14px center,right 9px center;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+
+/* 滑杆：一条 4px 的槽，左边已选的那段是强调色（--osr-fill 由脚本写），白色圆钮。 */
+.osr .osr-range {-webkit-appearance:none;appearance:none;width:100%;height:20px;margin:0;padding:0;background:transparent;cursor:pointer}
+.osr .osr-range::-webkit-slider-runnable-track {height:4px;border-radius:var(--os-r-pill);
+  background:linear-gradient(to right,var(--os-accent) var(--osr-fill,50%),var(--os-glass-shade) var(--osr-fill,50%))}
+.osr .osr-range::-webkit-slider-thumb {-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:50%;border:0;background:#fff;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.18)}
+
+/* 定时停止：分段控件，和工作台的 .os-segments 同一种——填充的槽、浮起的白胶囊。 */
+.osr-segments {display:flex;gap:2px;padding:3px;border-radius:var(--os-r-pill);background:var(--os-glass-shade)}
+.osr .osr-segments button {flex:1;min-width:0;min-height:28px;padding:3px 4px;border-radius:var(--os-r-pill);background:transparent;color:var(--os-ink);
+  font-size:12px;font-weight:500;white-space:nowrap}
+.osr .osr-segments button.is-active {background:var(--os-mode-glass);color:var(--os-mode-ink);font-weight:650;
+  box-shadow:0 0 0 .5px var(--os-glass-rim),inset 0 1px 0 var(--os-glass-lit),0 2px 6px rgba(0,0,0,.10)}
+
+
+/* 窄：一栏，按正在读、朗读稿、声音、播放的顺序往下排，内容溢出这块、宿主整页滚——
+   竖排放不进一屏，这是唯一允许整页滚的情形。 */
+@container osr (max-width:759px) {
+  .osr-layout {grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  .osr-side {overflow:visible}
+  .osr-block.is-text {min-height:320px}
+  .osr-list {min-height:160px;max-height:420px}
+  .osr-now {padding:16px 16px 14px 20px}
+}
+@container osr (max-width:420px) {
+  .osr .osr-play {flex:1;min-width:0}
+  .osr .osr-stop {padding:0 12px}
+}
+
+/* 工作台停用时插件自己的标签页：同一块面板，外面补一圈留白。 */
+.osr-standalone {display:flex;flex-direction:column;padding:16px !important;overflow-y:auto}
+
+/* 矮窗口（一千二三百宽、七百出头高的笔记本）：正在读那一条收紧，把高度让给朗读稿列表。 */
+@media (max-height:820px) {
+  .osr-now {gap:4px;padding-top:14px;padding-bottom:12px}
+  .osr .osr-line {font-size:calc(var(--fs-title) * 1.15);min-height:calc(var(--fs-title) * 1.15 * 1.4 * 2);-webkit-line-clamp:3}
+  .osr-transport {margin-top:2px}
+  .osr .osr-play,.osr .osr-round,.osr .osr-stop {min-height:36px}
+  .osr .osr-round {width:36px;height:36px}
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .osr.is-playing .osr-bars i {animation:none}
+  .osr-progress-fill,.osr-thumb,.osr-progress {transition:none}
+}

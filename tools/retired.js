@@ -14,6 +14,9 @@
  * - 旧目录还在就提醒，确认 Obsidian 退出后手动删。
  *
  * 更早删掉的插件（codex-focus-timer、codex-iteration 等）同样是旧前缀，一并算退役。
+ *
+ * 不按前缀对应的改名单独登记在 RENAMED：7.6 背景朗读从独立插件 background-reader
+ * 并进锁步发版，改名 l-os-reader，文本和偏好照样跟着 data.json 搬。
  */
 
 const fs = require("node:fs");
@@ -22,8 +25,12 @@ const path = require("node:path");
 const PREFIX = "l-os-";
 const LEGACY_PREFIX = "codex-";
 
-const isRetired = (id) => typeof id === "string" && id.startsWith(LEGACY_PREFIX);
-const legacyOf = (id) => LEGACY_PREFIX + id.slice(PREFIX.length);
+// 新 ID -> 旧 ID。
+const RENAMED = { "l-os-reader": "background-reader" };
+const RENAMED_FROM = new Set(Object.values(RENAMED));
+
+const isRetired = (id) => typeof id === "string" && (id.startsWith(LEGACY_PREFIX) || RENAMED_FROM.has(id));
+const legacyOf = (id) => RENAMED[id] || LEGACY_PREFIX + id.slice(PREFIX.length);
 
 /** 旧目录的 data.json 复制到新目录。返回复制过的插件 ID。 */
 function migrateData(pluginRoot, ids) {
@@ -46,4 +53,4 @@ function leftovers(pluginRoot) {
   return fs.readdirSync(pluginRoot).filter(isRetired);
 }
 
-module.exports = { isRetired, legacyOf, migrateData, leftovers };
+module.exports = { RENAMED, isRetired, legacyOf, migrateData, leftovers };

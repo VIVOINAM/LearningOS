@@ -21,6 +21,8 @@ test('精简笔记包含记忆提示和多个概念关系，完整保留作者�
   const text=M.outcomeMarkdown(value);assert.match(text,/concepts: \["a","b"\]/);assert.ok(text.includes(value.body));assert.ok(text.includes(value.cue));
   assert.equal(M.outcomeEntry(file,{type:'class-note'}),null);
   assert.deepEqual(M.outcomeEntry(file,{type:'learning-outcome',concepts:['a','b'],cue:value.cue}).concepts,['a','b']);
+  const stage=M.outcomeEntry(file,{type:'learning-outcome',kind:'stage',asof:'2026-09-26'});assert.equal(stage.kind,'stage');assert.equal(stage.asof,'2026-09-26');
+  assert.equal(M.outcomeEntry(file,{type:'learning-outcome',asof:'9 月 26 日'}).asof,'','asof 只认 YYYY-MM-DD');
   assert.throws(()=>M.outcomeMarkdown({...value,body:''}));
 });
 test('保存自评失败恢复内存，已存在的成果文件不会被覆写',async()=>{
@@ -66,7 +68,8 @@ test('例题：挂在最近的概念上；整篇习题课的一串题归到带�
     ['例题（9/22）',['官方例题一：简支梁']],
   ]);
 });
-test('真实课堂笔记：没有指引节和例题成为知识点，47 道例题全部挂上，一道不丢',()=>{
+test('真实课堂笔记：没有指引节和例题成为知识点，47 道例题全部挂上，一道不丢',t=>{
+  if(!fs.existsSync(NOTES)) return t.skip('需要本地学习库课堂笔记');
   const topics=realTopics(),nodes=M.buildMap(topics);
   const bad=nodes.filter(n=>/^(?:官方例题|例\s*\d|巩固题)|速查|自测|对照阅读|课后作业|验证记录|一条主线|这份习题课/.test(n.title)).map(n=>n.title);
   assert.deepEqual(bad,[]);

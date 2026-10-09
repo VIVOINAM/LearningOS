@@ -49,8 +49,9 @@ test('未整理的笔记：没收录的，和收录后又改过的',()=>{
   assert.deepEqual(G.staleNotes(g,files).map(f=>f.path),['b.md']);
   files[0].stat.mtime=at+3600e3;assert.deepEqual(G.staleNotes(g,files).map(f=>f.path),[NOTE,'b.md']);
 });
-test('库里真实的概念图谱全部通过校验',()=>{
+test('库里真实的概念图谱全部通过校验',t=>{
   const dir=path.join(VAULT,G.GRAPH_DIR);
+  if(!fs.existsSync(dir)) return t.skip('需要本地学习库知识图谱');
   const files=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>G.isGraphPath(`${G.GRAPH_DIR}/${f}`)):[];
   assert.ok(files.length>=1);
   for(const f of files){const g=JSON.parse(read(`${G.GRAPH_DIR}/${f}`));assert.deepEqual([...G.structureErrors(g),...G.deepErrors(g,read)],[],f);}

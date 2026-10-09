@@ -10,7 +10,7 @@
  * （评分键、教材行、移除键），通用规则一压上去它们就全变成一个样。
  */
 
-.modal:has(:is(.los-task-modal, .cw-capture-modal, .cw-capture-input-modal, .os-detail-modal, .os-estimate-modal,
+.modal:has(:is(.los-task-modal, .cw-capture-modal, .cw-capture-input-modal, .os-confirm-modal, .os-estimate-modal,
   .os-project-modal, .os-modules, .cr-review, .cs-library, .cw-study-overview-modal, .ow-settings)) {
   /* iOS 27 的弹层：比卡片更不透明（表单要读），同一道暗边加高光，大圆角。 */
   border: 0;
@@ -23,7 +23,7 @@
   font-family: var(--os-text);
 }
 
-:is(.los-task-modal, .cw-capture-modal, .cw-capture-input-modal, .os-detail-modal, .os-estimate-modal,
+:is(.los-task-modal, .cw-capture-modal, .cw-capture-input-modal, .os-confirm-modal, .os-estimate-modal,
   .os-project-modal, .os-modules, .cr-review, .cs-library, .cw-study-overview-modal, .ow-settings) {
   & h2 { font-family: var(--os-display); font-weight: 700; letter-spacing: -.2px; color: var(--os-ink); }
 
@@ -61,3 +61,12 @@
   & .os-button.os-quiet:hover { background: var(--os-fill); }
   & .os-button.os-primary { background: var(--os-lacquer); color: var(--os-accent-ink); box-shadow: var(--os-lacquer-glow); }
 }
+
+/* 玻璃确认 / 输入弹窗（l-os-workbench/confirm-modal.js）：取代 window.confirm。 */
+.modal:has(.os-confirm-modal) { width: min(440px, 94vw); }
+.os-confirm-modal { display: flex; flex-direction: column; gap: 10px; padding: 2px 4px 6px; }
+.os-confirm-modal h2 { margin: 0 0 4px; font-size: 19px; }
+.os-confirm-modal .os-confirm-message { margin: 0; font-size: var(--fs-body); line-height: 1.6; color: var(--os-body); overflow-wrap: anywhere; }
+.os-confirm-modal .os-confirm-input { width: 100%; box-sizing: border-box; }
+.os-confirm-modal .os-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.os-confirm-modal .mod-cta.mod-warning { background: var(--os-danger); color: var(--os-accent-ink); }

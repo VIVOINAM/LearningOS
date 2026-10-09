@@ -24,18 +24,21 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
  await page.addScriptTag({content:`window.classLedgerModel=(()=>{const module={exports:{}};const require=()=>window.timetableModel;${fs.readFileSync(path.join(root,'l-os-workbench/class-ledger.js'),'utf8')};return module.exports;})();`});
  await page.addScriptTag({content:`window.formulaModel=(()=>{const module={exports:{}};${fs.readFileSync(path.join(root,'l-os-study/core/formula-model.js'),'utf8')};return module.exports;})();window.markdownModule={renderMarkdown(_app,_owner,target,markdown){target.textContent=markdown;target.classList.add('markdown-rendered');},markdownOwner(){return{load(){},unload(){}};}};`});
  await page.addScriptTag({content:`window.dueModule=(()=>{const module={exports:{}};const require=()=>({});${fs.readFileSync(path.join(root,'l-os-workbench/due.js'),'utf8')};return module.exports;})();`});
- for(const [name,file]of [['budgetModule','budget.js'],['editorModule','action-editor.js']])await page.addScriptTag({content:`window.${name}=(()=>{const module={exports:{}};const require=n=>n.includes('shared/dom')?window.domModule:{};${fs.readFileSync(path.join(root,'l-os-workbench',file),'utf8')};return module.exports;})();`});
+ for(const [name,file]of [['budgetModule','budget.js']])await page.addScriptTag({content:`window.${name}=(()=>{const module={exports:{}};const require=n=>n.includes('shared/dom')?window.domModule:{};${fs.readFileSync(path.join(root,'l-os-workbench',file),'utf8')};return module.exports;})();`});
  await page.addStyleTag({content:fs.readFileSync(path.join(root,'l-os-capture/styles.css'),'utf8')});
  await page.addStyleTag({content:fs.readFileSync(path.join(root,'l-os-widgets/styles.css'),'utf8')});
  await page.addScriptTag({content:`window.widgetCore=(()=>{const module={exports:{}};const require=n=>window.dateModule;${fs.readFileSync(path.join(root,'l-os-widgets/core/widgets.js'),'utf8')};return module.exports;})();`});
  // 桩要还原 Obsidian 真实的 .modal > .modal-content > contentEl 结构，
  // 否则 styles.css 里 .modal:has(...) 的限高规则一条都不会命中，弹窗布局断言就等于在测桩。
+ // 底色放在零特异度的规则里当 Obsidian 默认皮肤：原来写在行内样式里（米色 #fff8ef），
+ // 行内压过 components.css 的玻璃弹层，任务弹窗真实的皮肤从没被截到过。
+ await page.addStyleTag({content:':where(.modal){background:#fff;border-radius:12px}'});
  await page.addScriptTag({content:`window.FixtureModal=class {
    constructor(){
      this.containerEl=document.createElement('div');this.containerEl.className='modal-container';
      this.containerEl.style.cssText='position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center';
      this.modalEl=document.createElement('div');this.modalEl.className='modal';
-     this.modalEl.style.cssText='background:#fff8ef;max-width:94vw;max-height:80vh;overflow:hidden';
+     this.modalEl.style.cssText='max-width:94vw;max-height:80vh;overflow:hidden';
      this.wrapEl=document.createElement('div');this.wrapEl.className='modal-content';
      this.contentEl=document.createElement('div');
      this.wrapEl.append(this.contentEl);this.modalEl.append(this.wrapEl);this.containerEl.append(this.modalEl);
@@ -43,8 +46,10 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
    open(){document.body.append(this.containerEl);this.onOpen?.();}
    close(){this.containerEl.remove();this.onClose?.();}
  };`});
- await page.addScriptTag({content:`window.TaskModal=(()=>{const module={exports:{}};const require=n=>n==='obsidian'?{Modal:window.FixtureModal,Notice:class{}}:n.includes('shared/dom')?window.domModule:{day:()=>previewModel.dayKey()};${fs.readFileSync(path.join(root,'l-os-capture/task-modal.js'),'utf8')};return module.exports.TaskModal;})();`});
- await page.addScriptTag({content:`window.detailModalModule=(()=>{const module={exports:{}};const require=n=>n==='obsidian'?{Modal:window.FixtureModal,Notice:class{constructor(t){window.lastNotice=t}}}:n.includes('shared/dom')?window.domModule:window.editorModule;${fs.readFileSync(path.join(root,'l-os-workbench/detail-modal.js'),'utf8')};return module.exports;})();`});
+ // 行动页的新模块（task-model / task-card / task-view）和 capture 的快速添加解析，按真文件装进页面。
+ for(const [name,file] of [['confirmModal','l-os-workbench/confirm-modal.js'],['quickAdd','l-os-capture/core/quick-add.js'],['classNotes','l-os-workbench/class-notes.js'],['taskModel','l-os-workbench/task-model.js'],['taskCard','l-os-workbench/task-card.js'],['taskView','l-os-workbench/task-view.js']])
+  await page.addScriptTag({content:`window.${name}=(()=>{const module={exports:{}};const require=n=>n==='obsidian'?{Modal:window.FixtureModal,Notice:class{constructor(t){window.lastNotice=t}},setIcon(e){e.textContent='⌕'}}:n.includes('shared/dom')?window.domModule:n.includes('confirm-modal')?window.confirmModal:n.includes('quick-add')?window.quickAdd:n.includes('class-notes')?window.classNotes:n.includes('task-model')?window.taskModel:n.includes('task-card')?window.taskCard:n.includes('timetable-model')?window.timetableModel:n.includes('console-model')?window.previewModel:n.includes('budget')?window.budgetModule:n.includes('due')?window.dueModule:{};${fs.readFileSync(path.join(root,file),'utf8')};return module.exports;})();`});
+ await page.addScriptTag({content:`window.TaskModal=(()=>{const module={exports:{}};const require=n=>n==='obsidian'?{Modal:window.FixtureModal,Notice:class{}}:n.includes('shared/dom')?window.domModule:n.includes('quick-add')?window.quickAdd:{day:()=>previewModel.dayKey()};${fs.readFileSync(path.join(root,'l-os-capture/task-modal.js'),'utf8')};return module.exports.TaskModal;})();`});
  // FixtureModal 必须先就位：WidgetSettings extends Modal，Modal 是 undefined 时
  // 整个 IIFE 抛在 addScriptTag 里，而 addScriptTag 不会因此失败——window.LOSWidgets
  // 只是静悄悄地不存在。
@@ -52,7 +57,7 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
  // 「挂件把那段空白填上之后，底部按钮还在不在视口里」，验一份抄写版等于没验。
  await page.addScriptTag({content:`window.LOSWidgets=(()=>{const module={exports:{}};const require=n=>n==='obsidian'?{Plugin:class{async loadData(){return window.widgetData||null}async saveData(d){window.widgetData=d}addCommand(){}registerInterval(){}registerDomEvent(t,e,fn){t.addEventListener(e,fn)}},Modal:window.FixtureModal,Notice:class{constructor(t){window.lastNotice=t}},requestUrl:async()=>({json:{current:{temperature_2m:17.4,weather_code:2}}}),setIcon(e,name){const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("data-icon",name);e.append(svg);}}:n.includes('shared/dom')?window.domModule:n.includes('shared/date')?window.dateModule:window.widgetCore;${fs.readFileSync(path.join(root,'l-os-widgets/main.js'),'utf8')};return module.exports;})();`});
  for(const [name,file] of [['summaryModel','summary-notes.js'],['summaryView','summary-view.js']])await page.addScriptTag({content:`window.${name}=(()=>{const module={exports:{}};const require=n=>n.includes('shared/dom')?window.domModule:n.includes('summary-notes')?window.summaryModel:n.includes('markdown-render')?window.markdownModule:{Notice:class{}};${fs.readFileSync(path.join(root,'l-os-workbench',file),'utf8')};return module.exports;})();`});
- for(const [name,file] of [['studyCardModel','l-os-study/core/study-model.js'],['recallKeys','l-os-recall/core/keys.js'],['knowledgeModel','l-os-workbench/knowledge-model.js'],['knowledgeView','l-os-workbench/knowledge-view.js']])await page.addScriptTag({content:`window.${name}=(()=>{const module={exports:{}};const require=n=>n.includes('shared/dom')?window.domModule:n.includes('summary-notes')?window.summaryModel:n.includes('study-model')?window.studyCardModel:n.includes('core/keys')?window.recallKeys:n.includes('knowledge-model')?window.knowledgeModel:n.includes('detail-modal')?window.detailModalModule:n.includes('markdown-render')?window.markdownModule:{Notice:class{}};${fs.readFileSync(path.join(root,file),'utf8')};return module.exports;})();`});
+ for(const [name,file] of [['studyCardModel','l-os-study/core/study-model.js'],['recallKeys','l-os-recall/core/keys.js'],['knowledgeModel','l-os-workbench/knowledge-model.js'],['knowledgeView','l-os-workbench/knowledge-view.js']])await page.addScriptTag({content:`window.${name}=(()=>{const module={exports:{}};const require=n=>n.includes('shared/dom')?window.domModule:n.includes('summary-notes')?window.summaryModel:n.includes('study-model')?window.studyCardModel:n.includes('core/keys')?window.recallKeys:n.includes('knowledge-model')?window.knowledgeModel:n.includes('task-view')?window.taskView:n.includes('markdown-render')?window.markdownModule:{Notice:class{}};${fs.readFileSync(path.join(root,file),'utf8')};return module.exports;})();`});
  // 知识地图的模块按依赖顺序装：图谱、掌握度、导图布局在视图之前。require 桩按名字查表。
  await page.evaluate(()=>{const table={'shared/dom':'domModule','shared/date':'dateModule','summary-notes':'summaryModel','reading-rail-model':'railModel','vault-utils':'vaultUtils','learning-hub-model':'hubModel','learning-hub-store':'hubStore','knowledge-graph':'graphModel','/mastery':'masteryModel','knowledge-store':'kStore','mind-map-layout':'mindLayout','mind-map-view':'mindView','concept-map-view':'conceptView','quiz-model':'quizModel','quiz-store':'quizStore','quiz-view':'quizView','markdown-render':'markdownModule'};
    window.hubRequire=n=>{for(const [k,v] of Object.entries(table))if(n.includes(k))return window[v];return {Modal:window.FixtureModal,Notice:class{constructor(message){window.lastNotice=message}}};};});
@@ -60,27 +65,43 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
  // 7.4 自编教材：模型是纯函数，视图只要 dom 和 Notice。
  await page.addScriptTag({content:`window.ownBooksModel=(()=>{const module={exports:{}};${fs.readFileSync(path.join(root,'l-os-workbench/own-books-model.js'),'utf8')};return module.exports;})();`});
  await page.addScriptTag({content:`window.ownBooksView=(()=>{const module={exports:{}};const require=n=>n.includes('shared/dom')?window.domModule:n.includes('own-books-model')?window.ownBooksModel:{Notice:class{constructor(t){window.lastNotice=t}}};${fs.readFileSync(path.join(root,'l-os-workbench/own-books-view.js'),'utf8')};return module.exports;})();`});
- await page.addScriptTag({content:`window.ConsoleView=(()=>{const module={exports:{}};const require=name=>name.includes('own-books-view')?window.ownBooksView:name.includes('learning-hub-view')?window.hubView:name.includes('quiz-view')?window.quizView:name.includes('timetable-model')?window.timetableModel:name.includes('class-ledger')?window.classLedgerModel:name.includes('shared/dom')?window.domModule:name.includes('knowledge-view')?window.knowledgeView:name.includes('summary-view')?window.summaryView:name.includes('console-model')?window.previewModel:name.includes('formula-model')?window.formulaModel:name.includes('markdown-render')?window.markdownModule:name.includes('due')?window.dueModule:name.includes('detail-modal')?window.detailModalModule:name.includes('action-editor')?window.editorModule:name.includes('budget')?window.budgetModule:{ItemView:class{constructor(){this.contentEl=document.querySelector('.view-content')}registerEvent(){}},Notice:class{constructor(t){window.lastNotice=t}},Modal:window.FixtureModal,setIcon(e,name){e.textContent=({sun:'☀','check-square':'✓','book-open':'▤',flame:'♨',files:'▱','rotate-ccw':'↶'})[name]||'○'}};${fs.readFileSync(path.join(root,'l-os-workbench/console-view.js'),'utf8')};return module.exports.ConsoleView;})();`});
+ // 7.5.5 跳转与一屏收行（学习页、今日页共用）：只依赖 task-view。
+ await page.addScriptTag({content:`window.pageLinks=(()=>{const module={exports:{}};const require=()=>window.taskView;${fs.readFileSync(path.join(root,'l-os-workbench/page-links.js'),'utf8')};return module.exports;})();`});
+ // 7.5.4 学习页：模型只依赖 quiz-model；视图的 require 桩先查自己的几个，其余交给知识地图那张表。
+ await page.addScriptTag({content:`window.courseHomeModel=(()=>{const module={exports:{}};const require=()=>window.quizModel;${fs.readFileSync(path.join(root,'l-os-workbench/course-home-model.js'),'utf8')};return module.exports;})();`});
+ await page.addScriptTag({content:`window.courseHomeView=(()=>{const module={exports:{}};const require=n=>n==='obsidian'?{Notice:class{constructor(t){window.lastNotice=t}}}:n.includes('course-home-model')?window.courseHomeModel:n.includes('page-links')?window.pageLinks:n.includes('timetable-model')?window.timetableModel:n.includes('class-ledger')?window.classLedgerModel:n.includes('quick-add')?window.quickAdd:n.includes('task-view')?window.taskView:n.includes('console-model')?window.previewModel:n.endsWith('/due')?window.dueModule:window.hubRequire(n);${fs.readFileSync(path.join(root,'l-os-workbench/course-home-view.js'),'utf8')};return module.exports;})();`});
+ // 7.5.6 学习进展：模型是纯函数；视图的桩同课程主页，外加 course-home-view（掌握度色带）和 progress-model。
+ await page.addScriptTag({content:`window.progressModel=(()=>{const module={exports:{}};${fs.readFileSync(path.join(root,'l-os-workbench/progress-model.js'),'utf8')};return module.exports;})();`});
+ await page.addScriptTag({content:`window.progressView=(()=>{const module={exports:{}};const require=n=>n==='obsidian'?{Notice:class{constructor(t){window.lastNotice=t}}}:n.includes('progress-model')?window.progressModel:n.includes('course-home-model')?window.courseHomeModel:n.includes('course-home-view')?window.courseHomeView:n.includes('page-links')?window.pageLinks:n.includes('task-view')?window.taskView:n.includes('console-model')?window.previewModel:window.hubRequire(n);${fs.readFileSync(path.join(root,'l-os-workbench/progress-view.js'),'utf8')};return module.exports;})();`});
+ // 7.5.5 今日页：模型只依赖课表和账本；视图的桩同课程主页，外加 class-notes、task-model、页间跳转、闪念用的排版。
+ await page.addScriptTag({content:`window.todayModel=(()=>{const module={exports:{}};const require=n=>n.includes('class-ledger')?window.classLedgerModel:window.timetableModel;${fs.readFileSync(path.join(root,'l-os-workbench/today-model.js'),'utf8')};return module.exports;})();`});
+ // WeBeep 同步入口：模块载入时不碰 node，按钮点了才 spawn。
+ await page.addScriptTag({content:`window.webeepSync=(()=>{const module={exports:{}};${fs.readFileSync(path.join(root,'l-os-workbench/webeep-sync.js'),'utf8')};return module.exports;})();`});
+ await page.addScriptTag({content:`window.todayView=(()=>{const module={exports:{}};const require=n=>n.includes('webeep-sync')?window.webeepSync:n==='obsidian'?{Notice:class{constructor(t){window.lastNotice=t}},Modal:window.FixtureModal}:n.includes('today-model')?window.todayModel:n.includes('course-home-model')?window.courseHomeModel:n.includes('course-home-view')?window.courseHomeView:n.includes('page-links')?window.pageLinks:n.includes('class-notes')?window.classNotes:n.includes('task-model')?window.taskModel:n.includes('task-view')?window.taskView:n.includes('timetable-model')?window.timetableModel:n.includes('console-model')?window.previewModel:n.includes('formula-model')?window.formulaModel:n.includes('markdown-render')?window.markdownModule:window.hubRequire(n);${fs.readFileSync(path.join(root,'l-os-workbench/today-view.js'),'utf8')};return module.exports;})();`});
+ // 7.7.0 图文卡：模型是纯函数，视图只要 dom、Notice 和模型。
+ await page.addScriptTag({content:`window.visualCardsModel=(()=>{const module={exports:{}};${fs.readFileSync(path.join(root,'l-os-workbench/visual-cards.js'),'utf8')};return module.exports;})();`});
+ await page.addScriptTag({content:`window.cardsView=(()=>{const module={exports:{}};const require=n=>n.includes('shared/dom')?window.domModule:n.includes('visual-cards')?window.visualCardsModel:{Notice:class{constructor(t){window.lastNotice=t}}};${fs.readFileSync(path.join(root,'l-os-workbench/visual-cards-view.js'),'utf8')};return module.exports;})();`});
+ await page.addScriptTag({content:`window.ConsoleView=(()=>{const module={exports:{}};const require=name=>name.includes('visual-cards-view')?window.cardsView:name.includes('webeep-sync')?window.webeepSync:name.includes('progress-view')?window.progressView:name.includes('today-view')?window.todayView:name.includes('course-home-view')?window.courseHomeView:name.includes('task-view')?window.taskView:name.includes('task-model')?window.taskModel:name.includes('own-books-view')?window.ownBooksView:name.includes('learning-hub-view')?window.hubView:name.includes('quiz-view')?window.quizView:name.includes('timetable-model')?window.timetableModel:name.includes('class-ledger')?window.classLedgerModel:name.includes('shared/dom')?window.domModule:name.includes('knowledge-view')?window.knowledgeView:name.includes('summary-view')?window.summaryView:name.includes('console-model')?window.previewModel:name.includes('formula-model')?window.formulaModel:name.includes('markdown-render')?window.markdownModule:name.includes('due')?window.dueModule:name.includes('budget')?window.budgetModule:{ItemView:class{constructor(){this.contentEl=document.querySelector('.view-content')}registerEvent(){}},Notice:class{constructor(t){window.lastNotice=t}},Modal:window.FixtureModal,setIcon(e,name){e.textContent=({sun:'☀','check-square':'✓','book-open':'▤',flame:'♨',files:'▱','rotate-ccw':'↶'})[name]||'○'}};${fs.readFileSync(path.join(root,'l-os-workbench/console-view.js'),'utf8')};return module.exports.ConsoleView;})();`});
  const courses=JSON.parse(fs.readFileSync(path.join(root,'l-os-workbench/main.js'),'utf8').match(/const COURSES = (\[.*\]);/)[1]);
  await page.evaluate(async courses=>{
    const day=previewModel.dayKey();
    const files=Array.from({length:85},(_,i)=>({path:`03 知识库/学习笔记/${i===0?'数学分析 · 多元函数的微分与积分':'知识卡片 '+i}.md`,basename:i===0?'数学分析 · 多元函数的微分与积分':'知识卡片 '+i,extension:'md',stat:{mtime:Date.now()-i*1000}}));
    files.push({path:'book/数学分析 II · 教材.pdf',basename:'数学分析 II · 教材',extension:'pdf',stat:{mtime:1}});
-   const tasks=Array.from({length:85},(_,i)=>({id:'task-'+i,index:i,text:['完成第三章例题，整理偏导数的几何意义','复习伯努利方程的适用条件','整理材料科学课堂笔记','推导连续性方程并检查量纲'][i%4]+(i>3?' '+i:''),path:'02 项目/本周学习计划.md',raw:'- [ ] test '+i,priority:i===0?2:0,done:false,scheduled:i<8?day:'',due:i===1?'2026-09-01':''}));
+   const tasks=Array.from({length:85},(_,i)=>({id:'task-'+i,index:i,text:['完成第三章例题，整理偏导数的几何意义','复习伯努利方程的适用条件','整理材料科学课堂笔记','推导连续性方程并检查量纲'][i%4]+(i>3?' '+i:''),path:'02 项目/本周学习计划.md',raw:'- [ ] test '+i,course:i%4===1?'089257':i%4===2?'060116':'',priority:i===0?2:0,done:false,scheduled:i<8?day:'',due:i===1?'2026-09-01':''}));
    const timer={status:'idle',phase:'focus',remaining:1500,duration:1500,task:''};
    const sessions=[{phase:'focus',seconds:1800,endedAt:Date.now(),task:'整理数学分析笔记',completed:true}];
    const records={'book/数学分析 II · 教材.pdf':{position:{page:42},totalPages:320,annotations:[{kind:'question',note:'如何理解隐函数定理的局部性？',page:37}],daily:{[day]:1800},dailyPages:{[day]:[35,36,37,38,39,40,41,42]}}};
    const focus={manifest:{version:'4.5.0'},settings:()=>({focusMinutes:p.data.focusMinutes,breakMinutes:p.data.breakMinutes}),setSettings:async patch=>Object.assign(p.data,patch)};
- const capture={index:{all:async()=>tasks},createProject:async name=>{const file={path:'02 项目/'+name+'.md',basename:name,extension:'md'};files.push(file);return file;},renameProject:async(file,name)=>{const old=file.path;file.path='02 项目/'+name+'.md';file.basename=name;window.projectRename={old,name:file.path};return file;},deleteProject:async file=>{window.projectDeleted=file.path;files.splice(files.indexOf(file),1);},readProject:async()=>({}),patchProject:async(file,before,patch)=>{window.projectPatch=patch;},patchTask:async(t,patch)=>{if(window.rejectPatch)throw Error('模拟写入失败');Object.assign(t,patch);if(patch.title)t.text=patch.title;return t;},addTask:async text=>{tasks.push({id:'new',text,raw:'- [ ] '+text,path:'00 工作台/今日任务.md',scheduled:day});},manifest:{version:'4.0.0'},listTasks:async({filter='open',query=''}={})=>tasks.filter(t=>(filter==='deleted'?t.deleted:!t.deleted&&(filter==='done'?t.done:!t.done))&&(filter!=='today'||t.scheduled===day||t.due)&&(filter!=='overdue'||t.due)&&(t.text+t.path).includes(query)),taskStats:async()=>({open:tasks.filter(t=>!t.done).length,done:tasks.filter(t=>t.done).length}),createNote:()=>{window.noteCreated=true;},updateNote:async(file,action)=>{window.noteAction=action;file.status=action==='done'?'done':'todo';if(action==='delete')files.splice(files.indexOf(file),1);},deleteTask:async t=>{t.deleted=true;},updateTask:async(t,action)=>{if(action==='restore')t.deleted=false;if(action==='done')t.done=true;if(action==='reopen')t.done=false;if(action==='today')t.scheduled=day;if(action==='unschedule')t.scheduled='';}};
+ const capture={index:{all:async()=>tasks},createProject:async name=>{const file={path:'02 项目/'+name+'.md',basename:name,extension:'md'};files.push(file);return file;},renameProject:async(file,name)=>{const old=file.path;file.path='02 项目/'+name+'.md';file.basename=name;window.projectRename={old,name:file.path};return file;},deleteProject:async file=>{window.projectDeleted=file.path;files.splice(files.indexOf(file),1);},readProject:async()=>({}),patchProject:async(file,before,patch)=>{window.projectPatch=patch;},patchTask:async(t,patch)=>{if(window.rejectPatch)throw Error('模拟写入失败');if(window.conflictPatch)throw Error('任务已被其他视图修改；草稿已保留，请重新载入后合并');Object.assign(t,patch);if(patch.title)t.text=patch.title;return t;},addTask:async text=>{tasks.push({id:'new',text,raw:'- [ ] '+text,path:'00 工作台/今日任务.md',scheduled:day});},manifest:{version:'4.0.0'},listTasks:async({filter='open',query=''}={})=>tasks.filter(t=>(filter==='deleted'?t.deleted:!t.deleted&&(filter==='done'?t.done:!t.done))&&(filter!=='today'||t.scheduled===day||t.due)&&(filter!=='overdue'||t.due)&&(t.text+t.path).includes(query)),taskStats:async()=>({open:tasks.filter(t=>!t.done).length,done:tasks.filter(t=>t.done).length}),createNote:()=>{window.noteCreated=true;},updateNote:async(file,action)=>{window.noteAction=action;file.status=action==='done'?'done':'todo';if(action==='delete')files.splice(files.indexOf(file),1);},deleteTask:async t=>{t.deleted=true;},updateTask:async(t,action)=>{if(action==='restore')t.deleted=false;if(action==='done')t.done=true;if(action==='reopen')t.done=false;if(action==='today')t.scheduled=day;if(action==='unschedule')t.scheduled='';}};
    const cards=[{path:files[0].path,due:Date.now()-1000,interval:1,reviews:2}];
    const recall={manifest:{version:'1.0.0'},list:()=>cards,add:async path=>{if(!cards.some(c=>c.path===path))cards.push({path,due:0});},remove:async path=>{cards.splice(cards.findIndex(c=>c.path===path),1);},review:()=>{window.reviewOpened=true;}};
    const owners={'l-os-focus':focus,'l-os-capture':capture,'l-os-recall':recall};
    const p={manifest:{version:'4.1.1'},views:new Set(),data:{timer,sessions,focusMinutes:25,breakMinutes:5,priorities:{[day]:'理解多元微积分，把关键推导写清楚'},lastTextbook:'book/数学分析 II · 教材.pdf'},study:{data:{records},overview:()=>{}},
-    app:{plugins:{getPlugin:id=>owners[id]},workspace:{on:()=>({})},vault:{getFiles:()=>files,getMarkdownFiles:()=>files.filter(f=>f.extension==='md'),cachedRead:async()=> '# 多元函数的微分\n\n全微分描述函数在一点附近的线性变化。\n\n## 核心关系\n\ndf = fₓ dx + fᵧ dy\n\n存在偏导数，并不意味着函数在该点可微。需要检查各方向的变化能否统一为线性近似。\n\n## 下一次复习\n\n试着画出切平面，解释误差项为什么必须是高阶无穷小。'},metadataCache:{getFileCache:f=>({frontmatter:{tags:['数学','微积分'],status:f.status}}),resolvedLinks:{}}},
+    app:{plugins:{getPlugin:id=>owners[id]},workspace:{on:()=>({})},vault:{getFiles:()=>files,getMarkdownFiles:()=>files.filter(f=>f.extension==='md'),getAbstractFileByPath:path=>files.find(f=>f.path===path)||null,cachedRead:async f=>f?.content??'# 多元函数的微分\n\n全微分描述函数在一点附近的线性变化。\n\n## 核心关系\n\ndf = fₓ dx + fᵧ dy\n\n存在偏导数，并不意味着函数在该点可微。需要检查各方向的变化能否统一为线性近似。\n\n## 下一次复习\n\n试着画出切平面，解释误差项为什么必须是高阶无穷小。'},metadataCache:{getFileCache:f=>({frontmatter:f.fm||{tags:['数学','微积分'],status:f.status}}),resolvedLinks:{}}},
     focusSelection:{read:async()=>window.chosenFocus||'',select:async task=>{window.chosenFocus=task.id;return task;}},save:async()=>{},run:async fn=>fn(),open:async path=>{window.openedPath=path;},openDaily:async()=>{},captureTask:()=>{window.captured=true;},captureNote:()=>{},captureProject:()=>{},openVersionLog:()=>{},
     minutes:()=>timer.phase==='focus'?p.data.focusMinutes:p.data.breakMinutes,timerCore:{remaining:t=>t.remaining},
     toggle:async task=>{timer.task=task;timer.status=timer.status==='running'?'paused':'running';},stop:async()=>{timer.status='idle';},setPhase:async phase=>timer.phase=phase,
-    updatePriority:async value=>{p.data.priorities[day]=value;},startPlan:async t=>{timer.task=t.text;timer.status='running';},
+    updatePriority:async value=>{p.data.priorities[day]=value;},startTaskFocus:async t=>{window.startedTask=t.id;timer.task=t.text;timer.taskId=t.id;timer.phase='focus';timer.status='running';},
     courseCatalog:()=>courses,timetable:async()=>window.timetableData,courseStateFor:c=>({next:c.id==='052475'?'第三章 · 完成全微分与复合函数求导练习':'整理本周课堂笔记，完成配套习题',exam:'2026-12-22'}),courseBooksFor:()=>[files.at(-1).path],courseStatsFor:()=>({minutes:50,questions:1}),startCourse:async()=>{},openCourse:async()=>{},openClassNote:async c=>{window.openedClassNote=c.title;},configureCourse:()=>{},openTextbook:async f=>{window.openedPath=f.path;},openLastTextbook:async()=>{},
    };
    owners['l-os-study']={engine:p.study,manifest:{version:'3.6.0'}};owners['l-os-workbench']=p;
@@ -92,8 +113,13 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
    p.classLedger=async()=>{const ledger=classLedgerModel.buildLedger({timetable:window.timetableData,today:'2026-09-24',since:'2026-09-22',note:(course,key)=>{const k=key+'/'+course.id;if(!(k in written))return{exists:false,shell:false,pages:null};const w=written[k];return w==='shell'?{exists:true,shell:true,pages:0}:{exists:true,shell:false,pages:w};}});for(const row of ledger.next.rows)row.last=row.course.id==='089257'?null:{key:'2026-09-24',path:'笔记/'+row.course.id+'.md'};return ledger;};
    p.setNoteCourse=async(id,on)=>{window.noteCourse={id,on};};files.push({path:'02 项目/本周学习计划.md',basename:'本周学习计划',extension:'md',stat:{mtime:1}});capture.app=p.app;capture.captureTask=options=>new TaskModal(capture,options).open();capture.createTask=async value=>{if(window.failCreate)throw Error('模拟保存失败');window.createdTask=value;};p.captureTask=()=>capture.captureTask();window.v=new ConsoleView({},p);window.fixtureTasks=tasks;await v.onOpen();
  },courses);
- if(process.env.HUB_ONLY==='1'){await require('./learning-hub-visual.cjs')(page,out);await require('./quiz-visual.cjs')(page,out);assert.deepEqual(errors,[]);await browser.close();console.log('Learning hub visual checks passed.');return;}
+ if(process.env.CARDS_ONLY==='1'){await require('./cards-visual.cjs')(page,out);assert.deepEqual(errors,[]);await browser.close();console.log('Cards visual checks passed.');return;}
+ if(process.env.HEADER_ONLY==='1'){await require('./header-visual.cjs')(page,out);assert.deepEqual(errors,[]);await browser.close();console.log('Header visual checks passed.');return;}
+ if(process.env.READER_ONLY==='1'){await require('./reader-visual.cjs')(page,out);assert.deepEqual(errors,[]);await browser.close();console.log('Reader visual checks passed.');return;}
+ if(process.env.ACTIONS_ONLY==='1'){await require('./actions-visual.cjs')(page,out);assert.deepEqual(errors,[]);await browser.close();console.log('Actions visual checks passed.');return;}
+ if(process.env.HUB_ONLY==='1'){await require('./learning-hub-visual.cjs')(page,out);await require('./quiz-visual.cjs')(page,out);await require('./learn-visual.cjs')(page,out);await require('./today-visual.cjs')(page,out);await require('./progress-visual.cjs')(page,out);assert.deepEqual(errors,[]);await browser.close();console.log('Learning hub visual checks passed.');return;}
  await require('./summary-visual.cjs')(page,out);
+ await require('./cards-visual.cjs')(page,out);
  await require('./knowledge-visual.cjs')(page,out);
  if(process.env.KNOWLEDGE_ONLY==='1'){assert.deepEqual(errors,[]);await browser.close();console.log('Knowledge and summary visual checks passed.');return;}
  const results=[];
@@ -135,7 +161,7 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
       const vis=e=>e&&!e.hidden&&getComputedStyle(e).display!=='none';
       if(!vis(h))return null;
       const b=header.getBoundingClientRect(),r=h.getBoundingClientRect();
-      const acts=[...document.querySelectorAll('.os-header-actions button')].map(e=>e.getBoundingClientRect());
+      const acts=[...document.querySelectorAll('.os-header-actions button')].filter(vis).map(e=>e.getBoundingClientRect());
       const rows=new Set([...h.querySelectorAll('.ow-card')].map(c=>Math.round(c.getBoundingClientRect().top)));
       return {cards:h.querySelectorAll('.ow-card').length,rows:rows.size,
               // 7.0：自绘图标。不只断言「有个 svg」——空的 svg 也是 svg，
@@ -159,8 +185,8 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
     } else assert.ok(width<=800,`页头挂件不该在 ${width}x${height} 下消失`);
    }
     // 7.0 加了第六项「课表」。数字写死是故意的：导航多一项少一项都该有人看见。
-    // 知识拆成「知识地图」「周五自测」「学习进展」之后是 9 项，7.4 加「自编教材」是 10 项。
-    assert.equal(rail.buttons,10,`导航项数异常：${rail.buttons}`);
+    // 知识拆成「知识地图」「周五自测」「学习进展」之后是 9 项，7.4 加「自编教材」是 10 项，7.6 加「朗读」是 11 项。
+    assert.equal(rail.buttons,11,`导航项数异常：${rail.buttons}`);
     // 6.4：挂件区接管了导航和底部按钮之间的空档。它 flex-basis 为 0 且自带滚动，
     // 所以「挤不出底部按钮」这条不是自动成立的——宽松尺寸下四块全画得出，窄/矮时整块收起。
     if(rail.widgets){
@@ -186,7 +212,7 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
    for(const tab of ['today','tasks','projects','courses','books','questions','knowledge','daily','heatmap','recall','schedule']){
     await page.evaluate(tab=>v.setTab(tab),tab);await page.waitForTimeout(60);
     const result=await page.evaluate(tab=>{
-      const bounded=['.os-root','.os-app','.os-main','.os-content','.os-today-grid','.os-ledger'];
+      const bounded=['.os-root','.os-app','.os-main','.os-content','.os-today-now','.os-ledger'];
       const broken=bounded.flatMap(s=>[...document.querySelectorAll(s)]).filter(e=>e.clientHeight>0&&(e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2)).map(e=>({class:e.className,client:[e.clientWidth,e.clientHeight],scroll:[e.scrollWidth,e.scrollHeight]}));
       const bodyOverflow=document.documentElement.scrollHeight>innerHeight+2||document.documentElement.scrollWidth>innerWidth+2;
       const heatmap=tab==='heatmap'?(()=>{
@@ -292,16 +318,19 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
    await page.getByRole('button',{name:'本周',exact:true}).click();await page.waitForTimeout(60);
   }
   await page.evaluate(()=>v.setTab('today'));await page.waitForTimeout(80);
-  // 今日页那张卡点一行，要打开同一门课的课堂笔记，留在今日页；课表从卡头的「课表 →」去。
-  if(await page.locator('.os-class-row').count()){
-   const name=await page.locator('.os-class-row-main strong').first().textContent();
-   await page.locator('.os-class-row').first().click();await page.waitForTimeout(80);
+  // 今日页「今天的课」点一行，要打开同一门课的课堂笔记，留在今日页；课表从块头的「课表 →」去。
+  // 课随真实日期变（夹具用的是真课表）：有课的日子是今天的课，没课的日子是下一个上课日（点了翻上次笔记）。
+  const classRows=page.locator('.os-today-block.is-classes .os-today-row');
+  if(await classRows.count()&&await page.evaluate(()=>!!document.querySelector('.os-today-block.is-classes .os-today-row-time span'))){
+   const name=await classRows.first().locator('.os-today-course').textContent();
+   await classRows.first().click({position:{x:8,y:8}});await page.waitForTimeout(80);
    assert.equal(await page.evaluate(()=>window.openedClassNote),name);
    assert.notEqual(await page.locator('.os-heading h1').textContent(),'课表');
-   await page.locator('.os-today-classes').getByRole('button',{name:'课表 →'}).click();await page.waitForTimeout(80);
-   assert.equal(await page.locator('.os-heading h1').textContent(),'课表');
-   await page.evaluate(()=>v.setTab('today'));await page.waitForTimeout(80);
   }
+  await page.locator('.os-today-block.is-classes').getByRole('button',{name:'课表 →'}).click();await page.waitForTimeout(80);
+  assert.equal(await page.locator('.os-heading h1').textContent(),'课表');
+  assert.equal(await page.locator('.os-course-return').isVisible(),true,'从今日页去的课表，页头该有「← 今日」');
+  await page.evaluate(()=>v.setTab('today'));await page.waitForTimeout(80);
   // 留两张壁纸下的截图。其余截图都在平色底上拍的，而这一版改的东西
   // 只有在照片上才看得出来——没有它，评审时只能看数字。
   for(const [theme,file] of [['','today-wallpaper.png'],['theme-dark ','today-wallpaper-dark.png']]){
@@ -319,10 +348,24 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
    document.documentElement.style.removeProperty('--os-scrim-opacity');
   });
  }
- await page.evaluate(()=>document.body.className='');await page.setViewportSize({width:1100,height:720});await page.evaluate(()=>v.setTab('tasks'));
- await page.getByPlaceholder('搜索任务或来源笔记').fill('伯努利');await page.waitForTimeout(200);
- assert.ok(await page.locator('.os-task-row').count()>0);assert.equal(await page.locator('.os-task-title').filter({hasText:'多元'}).count(),0);
- await page.locator('.os-check').first().click();assert.equal(await page.evaluate(()=>fixtureTasks.filter(t=>t.done).length),1);
+ // 行动模块重构的前后对照图（行动模块重构方案 · 分期 0）：设 ACTIONS_SHOTS=<名字> 才拍，
+ // 存到 visual/actions-<名字>/，行动、大项目、今日三页 × 三种宽 × 浅色 / 深色 / 壁纸。
+ if(process.env.ACTIONS_SHOTS){
+  const dir=path.join(out,'actions-'+process.env.ACTIONS_SHOTS);fs.mkdirSync(dir,{recursive:true});
+  const skin=t=>{const on=t==='wallpaper'||t==='wallpaper-dark';document.body.className=(t.endsWith('dark')?'theme-dark ':'')+(on?'os-wallpaper-on':'');
+   if(on){document.documentElement.style.setProperty('--os-scrim-opacity','0');document.body.style.setProperty('--os-wallpaper','linear-gradient(#045295 0%,#8fc7ee 60%,#dff1ff 100%)');}
+   else{document.documentElement.style.removeProperty('--os-scrim-opacity');document.body.style.removeProperty('--os-wallpaper');}};
+  for(const tab of ['tasks','projects','today'])for(const width of [1440,1100,420])for(const theme of ['light','dark','wallpaper']){
+   await page.setViewportSize({width,height:width===420?820:900});await page.evaluate(skin,theme);
+   await page.evaluate(id=>v.setTab(id),tab);await page.waitForTimeout(150);
+   await page.screenshot({path:path.join(dir,`${tab}-${width}-${theme}.png`)});
+  }
+  await page.evaluate(skin,'light');
+ }
+ await require('./actions-visual.cjs')(page,out);
+ await require('./reader-visual.cjs')(page,out);
+ await require('./header-visual.cjs')(page,out);
+ await page.evaluate(()=>document.body.className='');await page.setViewportSize({width:1100,height:720});
  await page.evaluate(()=>v.setTab('library'));await page.locator('.os-note-row').first().click();assert.ok(await page.locator('.os-knowledge-markdown').textContent());
  await page.getByRole('button',{name:'开始回忆',exact:true}).click();
  // 6.6 的形变 CTA：空闲时只有开始键，跑起来才裂成 暂停 / 结束。
@@ -462,7 +505,7 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
    const churn=await page.evaluate(()=>{
      const t=v.plugin.data.timer,keep={...t};
      t.status='idle';v.tick();          // 先跑一次让所有文字落到稳态
-     const root=document.querySelector('.os-focus');
+     const root=document.querySelector('.os-today-focus');
      // 直接读 takeRecords 的返回值，不依赖回调——回调是微任务，
      // 而 page.evaluate 这一段是同步跑完的，回调根本轮不上。
      // 第一版就栽在这儿：takeRecords() 清空队列却没人看，断言永远是 0。
@@ -476,158 +519,37 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
    });
    assert.equal(churn.hits,0,`状态没变的三次 tick 改动了 DOM ${churn.hits} 次：${churn.seen.join(', ')}`);
  }
- // 7.0 三栏之后窄屏的分档没变，但三栏各归哪一档要逐栏验：
- // 「专注与阅读」只留专注栏，「今日行动」留要务栏和行动栏。
- await page.setViewportSize({width:420,height:720});await page.getByRole('button',{name:'专注与阅读',exact:true}).click();
- assert.equal(await page.locator('.os-today-col.is-focus').isVisible(),true,'专注与阅读档应显示专注栏');
- assert.equal(await page.locator('.os-today-col.is-intent').isVisible(),false,'专注与阅读档不该显示今日要务');
- assert.equal(await page.locator('.os-today-col.is-actions').isVisible(),false,'专注与阅读档不该显示下一步行动');
- await page.getByRole('button',{name:'今日行动',exact:true}).click();
- assert.equal(await page.locator('.os-today-col.is-focus').isVisible(),false,'今日行动档不该显示专注栏');
- assert.equal(await page.locator('.os-today-col.is-intent').isVisible(),true,'今日行动档应显示今日要务');
- assert.equal(await page.locator('.os-today-col.is-actions').isVisible(),true,'今日行动档应显示下一步行动');
- await page.getByRole('button',{name:'专注与阅读',exact:true}).click();
+ // 7.5.5：窄屏不再分「今日行动 / 专注与阅读」两档，一栏竖排：此刻、今天的课、还欠什么、专注、继续。
+ await page.setViewportSize({width:420,height:720});await page.waitForTimeout(80);
+ {
+  assert.equal(await page.locator('.os-mobile-switch').count(),0,'两档切换已经退场');
+  const tops=await page.evaluate(()=>['.os-today-now','.os-today-block.is-classes','.os-today-block.is-debts','.os-today-focus','.os-today-block.is-continue'].map(s=>Math.round(document.querySelector(s).getBoundingClientRect().top)));
+  assert.deepEqual([...tops].sort((a,b)=>a-b),tops,'窄屏按此刻、课、欠、专注、继续竖排：'+tops);
+ }
  await page.setViewportSize({width:1100,height:720});await page.evaluate(()=>v.setTab('tasks'));
- // 7.0：动作收起时 pointer-events 也关掉——看不见的东西不该能点。
- // 所以要先把鼠标移到行上，和真人的操作顺序一致。
- await page.locator('.os-task-row').first().hover();
- await page.locator('.os-row-actions').first().getByRole('button',{name:'删除',exact:true}).click();
- await page.getByRole('button',{name:'已删除',exact:true}).click();assert.equal(await page.locator('.os-task-row').count(),1);
- await page.locator('.os-task-row').first().hover();
- await page.getByRole('button',{name:'恢复',exact:true}).click();assert.equal(await page.locator('.os-task-row').count(),0);
  await page.evaluate(()=>v.setTab('library'));await page.getByRole('button',{name:'新建笔记',exact:true}).click();assert.equal(await page.evaluate(()=>window.noteCreated),true);
  await page.locator('.os-note-row').first().click();await page.getByRole('button',{name:'标记完成',exact:true}).click();assert.equal(await page.evaluate(()=>window.noteAction),'done');
  await page.getByRole('button',{name:'置为待办',exact:true}).click();assert.equal(await page.evaluate(()=>window.noteAction),'reopen');
  await page.getByRole('button',{name:'删除笔记',exact:true}).click();assert.equal(await page.evaluate(()=>window.noteAction),'delete');
  await page.evaluate(()=>v.setTab('today'));
- await page.evaluate(()=>v.setTab('tasks'));await page.getByRole('button',{name:'待办',exact:true}).click();
- const firstRow=page.locator('.os-task-row').first();
- // 5.4：任务行动作平时收起、悬停或键盘聚焦时显现；且必须留在 Tab 顺序里。
- {
-  const actions=firstRow.locator('.os-row-actions');
-  // 等浮现走完：6.6 把这条过渡从 120ms 拉到 220ms 并统一了缓动，
-  // 200ms 时量到的是 0.999——不是没显现，是还差最后一点。
-  assert.equal(await actions.evaluate(e=>getComputedStyle(e).opacity),'0','动作应默认收起');
-  // 7.0：收起时不占行宽，也不接收点击。前者是这次三栏布局的前提——
-  // 原来 flex:none + opacity:0 让它在 495px 的行里永久占着 286px，
-  // 任务标题只剩 164px，折行、药丸被截。
-  assert.equal(await actions.evaluate(e=>getComputedStyle(e).position),'absolute','收起的动作不许占行宽');
-  assert.equal(await actions.evaluate(e=>getComputedStyle(e).pointerEvents),'none','收起的动作不许能点');
-  const mainWide=await firstRow.locator('.os-row-main').evaluate(e=>e.getBoundingClientRect().width);
-  const rowWide=await firstRow.evaluate(e=>e.getBoundingClientRect().width);
-  assert.ok(mainWide>rowWide*0.7,`任务标题应占行宽的大半，实测 ${Math.round(mainWide)}/${Math.round(rowWide)}`);
-  await firstRow.hover();await page.waitForTimeout(400);
-  assert.equal(await actions.evaluate(e=>getComputedStyle(e).opacity),'1','悬停后动作应显现');
-  assert.equal(await actions.evaluate(e=>getComputedStyle(e).pointerEvents),'auto','悬停后动作要能点');
-  const reachable=await actions.evaluate(e=>[...e.querySelectorAll('button')].every(b=>b.offsetParent!==null&&getComputedStyle(b).visibility!=='hidden'));
-  assert.ok(reachable,'动作按钮不得移出 Tab 顺序');
-  await page.mouse.move(0,0);await page.waitForTimeout(400);
-  await firstRow.locator('.os-row-actions button').first().focus();await page.waitForTimeout(400);
-  assert.equal(await actions.evaluate(e=>getComputedStyle(e).opacity),'1','键盘聚焦时动作应显现');
- }
-await firstRow.hover();await page.waitForTimeout(300);await firstRow.getByRole('button',{name:'补充详情'}).click();
- await page.locator('.os-detail-modal').waitFor();
- await page.getByLabel('下一步',{exact:true}).fill('在行动页完成推导');await page.getByLabel('下一步',{exact:true}).press('Tab');await page.waitForTimeout(60);
- assert.equal(await page.evaluate(()=>fixtureTasks[0].next_action),'在行动页完成推导');assert.equal(await page.evaluate(()=>v.tab),'tasks');
- await page.getByLabel('预计番茄数',{exact:true}).fill('2');await page.getByLabel('预计番茄数',{exact:true}).press('Tab');await page.waitForTimeout(60);
- assert.equal(await page.evaluate(()=>fixtureTasks[0].estimated_pomodoros),2);
- await page.evaluate(()=>{v.plugin.data.sessions.push({id:'budget-test',taskId:fixtureTasks[0].id,phase:'focus',seconds:3100});v.tick();});
- assert.equal(await firstRow.getAttribute('data-budget'),'over');
- await page.evaluate(()=>window.rejectPatch=true);await page.getByLabel('详细说明',{exact:true}).fill('保存失败仍保留的草稿');await page.getByLabel('详细说明',{exact:true}).press('Tab');await page.waitForTimeout(60);
- assert.equal(await page.getByLabel('详细说明',{exact:true}).inputValue(),'保存失败仍保留的草稿');assert.match(await page.locator('.os-detail-form .os-save-state').textContent(),/未保存/);
- await page.evaluate(()=>window.rejectPatch=false);await page.getByRole('button',{name:'重试保存',exact:true}).click();
- // 诉求就是一屏看完：弹窗本体在宽窄两种视口下都不得出现滚动。
- for(const size of [{width:1100,height:720},{width:420,height:720}]){
-   await page.setViewportSize(size);await page.waitForTimeout(60);
-   // 只量外层尺寸没有意义：溢出会被 .os-detail-form 的 overflow:hidden 裁掉，
-   // 外层 scrollHeight 不变，而字段其实已经被切没了。直接量每个字段在不在可见框内。
-   const layout=await page.locator('.os-detail-modal').evaluate(root=>{
-     const b=root.getBoundingClientRect();
-     const parts=[...root.querySelectorAll('.os-editor-field,.os-detail-actions button,.os-detail-actions .os-save-state')]
-       .map(e=>{const r=e.getBoundingClientRect();return {name:(e.textContent||'').trim().slice(0,10),top:r.top,bottom:r.bottom,left:r.left,right:r.right};});
-     const scrollers=[...root.querySelectorAll('*')]
-       .filter(e=>e.scrollHeight>e.clientHeight+1&&!e.classList.contains('os-detail-list'))
-       // 带上超出多少、以及里面每一块多高：只报类名的话，失败时只能猜。
-       .map(e=>`${e.className||e.tagName} ${e.scrollHeight}/${e.clientHeight} [${[...e.children].map(c=>`${c.className||c.tagName}:${Math.round(c.getBoundingClientRect().height)}`).join(' ')}]`);
-     return {box:{top:b.top,bottom:b.bottom,left:b.left,right:b.right},parts,scrollers};
-   });
-   assert.deepEqual(layout.scrollers,[],'补充详情弹窗出现非预期滚动容器：'+JSON.stringify({...size,scrollers:layout.scrollers}));
-   assert.ok(layout.parts.length>=7,'字段数量异常：'+layout.parts.length);
-   for(const part of layout.parts){
-     assert.ok(part.top>=layout.box.top-1&&part.bottom<=layout.box.bottom+1&&part.left>=layout.box.left-1&&part.right<=layout.box.right+1,
-       '补充详情内容超出弹窗可见范围：'+JSON.stringify({...size,part,box:layout.box}));
-   }
- }
- await page.setViewportSize({width:1100,height:720});await page.waitForTimeout(60);
- await page.screenshot({path:path.join(out,'detail-modal.png')});
- await page.locator('.os-detail-modal').getByRole('button',{name:'完成',exact:true}).click();
- await page.locator('.os-detail-modal').waitFor({state:'detached'});
- // 子任务多到放不下时：弹窗封顶在上限，只有子任务列表自己滚，字段仍然全部可见。
- await page.evaluate(()=>{fixtureTasks[0].checklist=Array.from({length:24},(_,i)=>({text:'子任务 '+(i+1)+' · 验证长清单时的滚动边界',done:i%3===0}));});
- await firstRow.hover();await firstRow.getByRole('button',{name:'补充详情'}).click();await page.locator('.os-detail-modal').waitFor();
- const long=await page.locator('.os-detail-modal').evaluate(root=>{
-   const b=root.getBoundingClientRect(),list=root.querySelector('.os-detail-list');
-   const parts=[...root.querySelectorAll('.os-editor-field,.os-detail-actions button')]
-     .map(e=>{const r=e.getBoundingClientRect();return {name:(e.textContent||'').trim().slice(0,10),top:r.top,bottom:r.bottom};});
-   const scrollers=[...root.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+1&&!e.classList.contains('os-detail-list')).map(e=>e.className);
-   return {height:b.height,top:b.top,bottom:b.bottom,listScrolls:!!list&&list.scrollHeight>list.clientHeight+1,scrollers,parts};
- });
- assert.ok(long.listScrolls,'长清单未在子任务区内部滚动');
- assert.deepEqual(long.scrollers,[],'子任务之外出现滚动容器：'+JSON.stringify(long.scrollers));
- assert.ok(long.height<=620+1,'弹窗超过高度上限：'+long.height);
- for(const part of long.parts)assert.ok(part.top>=long.top-1&&part.bottom<=long.bottom+1,'长清单下字段被挤出可见范围：'+JSON.stringify(part));
- await page.screenshot({path:path.join(out,'detail-modal-checklist.png')});
- await page.locator('.os-detail-modal').getByRole('button',{name:'完成',exact:true}).click();
- await page.locator('.os-detail-modal').waitFor({state:'detached'});
- await page.evaluate(()=>{delete fixtureTasks[0].checklist;});
- await firstRow.hover();await firstRow.getByRole('button',{name:'设为今日要务'}).click();assert.equal(await firstRow.getAttribute('data-focus'),'true');
- await page.evaluate(()=>v.setTab('projects'));
- await page.getByRole('button',{name:'新建 / 管理项目',exact:true}).click();await page.getByPlaceholder('新项目名称',{exact:true}).fill('内联测试项目');await page.getByRole('button',{name:'创建项目',exact:true}).click();
- await page.getByLabel('项目下一步',{exact:true}).fill('在行动页补充项目');await page.getByLabel('项目下一步',{exact:true}).press('Tab');await page.waitForTimeout(60);
-  await page.setViewportSize({width:420,height:720});const projectModalFields=await page.locator('.os-project-editor input,.os-project-editor select').evaluateAll(fields=>fields.map(field=>{const a=field.getBoundingClientRect(),b=field.closest('.os-project-editor').getBoundingClientRect();return {left:a.left,right:a.right,parentLeft:b.left,parentRight:b.right};}));assert.ok(projectModalFields.every(field=>field.left>=field.parentLeft-1&&field.right<=field.parentRight+1),JSON.stringify(projectModalFields));await page.setViewportSize({width:1100,height:720});
-  assert.equal(await page.evaluate(()=>window.projectPatch.next),'在行动页补充项目');assert.equal(await page.evaluate(()=>v.tab),'projects');
- await page.getByRole('button',{name:'收起项目设置',exact:true}).click();await page.evaluate(()=>{for(const e of document.querySelectorAll('body>div'))if(e.style.position==='fixed')e.remove();});
- await page.evaluate(()=>v.refresh(true));await page.getByRole('button',{name:'编辑项目',exact:true}).last().click();assert.equal(await page.getByLabel('项目名称',{exact:true}).inputValue(),'内联测试项目');await page.getByLabel('项目名称',{exact:true}).fill('重命名测试项目');await page.getByLabel('项目名称',{exact:true}).press('Tab');await page.waitForTimeout(60);assert.equal(await page.evaluate(()=>window.projectRename.name),'02 项目/重命名测试项目.md');await page.getByRole('button',{name:'收起项目设置',exact:true}).click();await page.evaluate(()=>{for(const e of document.querySelectorAll('body>div'))if(e.style.position==='fixed')e.remove();});await page.evaluate(()=>v.refresh(true));page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'删除项目',exact:true}).last().click();await page.waitForTimeout(60);assert.equal(await page.evaluate(()=>window.projectDeleted),'02 项目/重命名测试项目.md');
  await page.evaluate(()=>v.setTab('today'));
- // 7.1 起今日页中间那张卡是「今日课程」，不再显示今日要务；7.4 连专注台的绑定条也拿掉了，
- // 要务只在行动页那一行上标出来（上面 data-focus 已验）。
- // 课程随真实日期变（夹具用的是真课表），这里只断言卡在、有内容。
- assert.ok((await page.locator('.os-course-intent-title, .os-course-intent-empty').first().textContent()).trim());
+ // 7.5.5：最上面是「此刻」——一件事、一个主按钮。课随真实日期变，这里只断言它在、有字、有按钮；分时刻的断言在 today-visual.cjs。
+ assert.ok((await page.locator('.os-today-now-kicker').textContent()).trim());
+ assert.equal(await page.locator('.os-today-now .os-primary').count(),1,'此刻只有一个主按钮');
  {
-   // 阅读进度条：只在知道总页数时出现，宽度按 页/总页 算。
-   const bar=await page.evaluate(()=>{const t=document.querySelector('.os-read-track');
+   // 阅读进度条：只在知道总页数时出现，宽度按 页/总页 算。现在在「继续」那一块的 PDF 行里。
+   const bar=await page.evaluate(()=>{const t=document.querySelector('.os-today-block.is-continue .os-read-track');
      return t?{有:true,占比:t.querySelector('.os-read-fill').style.width,标签:t.getAttribute('aria-label')}:{有:false};});
    assert.equal(bar.有,true,'夹具的教材记录带 totalPages，应当画出进度条');
    assert.equal(bar.占比,'13.1%','42 / 320');
  }
  await page.screenshot({path:path.join(out,'focus-selected.png')});
  await page.evaluate(()=>v.setTab('tasks'));
- await page.getByPlaceholder('添加今日任务，Enter 设置番茄数').fill('今日快速任务');await page.getByRole('button',{name:'添加',exact:true}).click();
-  assert.equal(await page.getByLabel('任务名称 *',{exact:true}).inputValue(),'今日快速任务');await page.getByRole('button',{name:'+1🍅',exact:true}).click();await page.locator('.los-task-modal').evaluate(e=>e.scrollTop=e.scrollHeight);await page.getByRole('button',{name:'创建任务',exact:true}).evaluate(button=>button.form.requestSubmit(button));
- assert.equal(await page.evaluate(()=>window.createdTask.repeat),'once');assert.equal(await page.evaluate(()=>window.createdTask.estimated_pomodoros),'2');assert.equal(await page.evaluate(()=>window.createdTask.scheduled===previewModel.dayKey()),true);
- await page.getByRole('button',{name:'＋ 新任务',exact:true}).click();await page.getByLabel('任务名称 *',{exact:true}).fill('完整任务');await page.getByLabel('所属项目',{exact:true}).selectOption('02 项目/本周学习计划.md');await page.getByLabel('优先级',{exact:true}).selectOption('P1');await page.getByLabel('周期与重复',{exact:true}).selectOption('weekly');await page.getByLabel('预计成果 / 完成标准',{exact:true}).fill('交付一张卡片');await page.getByRole('button',{name:'＋ 添加子任务',exact:true}).click();await page.getByLabel('子任务内容',{exact:true}).fill('完成推导');
-   await page.getByText('高级设置',{exact:true}).click();await page.getByLabel('单番茄时长（分钟）',{exact:true}).fill('40');await page.evaluate(()=>document.querySelector('.los-task-modal').scrollTop=0);await page.screenshot({path:path.join(out,'task-modal.png')});for(const width of [420,360]){await page.setViewportSize({width,height:720});assert.equal(await page.locator('.los-task-modal').evaluate(e=>e.scrollWidth<=e.clientWidth+2),true);const taskModalFields=await page.locator('.los-task-modal input:not([type=checkbox]),.los-task-modal select,.los-task-modal textarea').evaluateAll(fields=>fields.map(field=>{const a=field.getBoundingClientRect(),b=field.closest('.los-task-modal').getBoundingClientRect();return {left:a.left,right:a.right,parentLeft:b.left,parentRight:b.right,visible:a.width>0&&a.height>0};}));assert.ok(taskModalFields.filter(field=>field.visible).every(field=>field.left>=field.parentLeft-1&&field.right<=field.parentRight+1),JSON.stringify(taskModalFields));}await page.setViewportSize({width:1100,height:720});await page.locator('.los-task-modal').evaluate(e=>e.scrollTop=e.scrollHeight);await page.evaluate(()=>window.failCreate=true);await page.getByRole('button',{name:'创建任务',exact:true}).evaluate(button=>button.form.requestSubmit(button));assert.equal(await page.getByLabel('任务名称 *',{exact:true}).inputValue(),'完整任务');await page.evaluate(()=>window.failCreate=false);await page.getByRole('button',{name:'创建任务',exact:true}).evaluate(button=>button.form.requestSubmit(button));assert.equal(await page.evaluate(()=>window.createdTask.checklist[0].text),'完成推导');assert.equal(await page.evaluate(()=>window.createdTask.repeat),'weekly');
- await page.evaluate(()=>v.setTab('today'));await page.waitForTimeout(60);await page.locator('.os-heat-mini').click();await page.waitForTimeout(80);assert.equal(await page.evaluate(()=>v.tab),'daily');assert.ok(await page.locator('.os-heat-chart').evaluate(e=>{const body=e.closest('.os-panel-body'),a=e.getBoundingClientRect(),b=body.getBoundingClientRect();return a.top>=b.top-1&&a.top<b.bottom;}),'点小热力图之后热力那一行应在视口里');await page.evaluate(()=>v.setTab('daily'));await page.waitForTimeout(60);assert.deepEqual(await page.locator('.os-ledger-col').first().locator('.os-ledger-row').evaluateAll(rows=>rows.map(r=>r.className.match(/is-(missing|empty|measuring|short|done)/)[1])),['done','measuring','missing']);assert.deepEqual(await page.locator('.os-ledger-col').nth(1).locator('.os-ledger-row').evaluateAll(rows=>rows.map(r=>r.className.match(/is-(missing|empty|measuring|short|done)/)[1])),['done','short','empty']);assert.equal(await page.locator('.os-ledger-col').nth(1).locator('.os-ledger-pages').nth(1).innerText(),'1.4 / 2 页');assert.deepEqual(await page.locator('.os-ledger-backlog .os-ledger-row').evaluateAll(rows=>rows.map(r=>r.className.match(/is-(missing|empty|measuring|short|done)/)[1])),['empty','missing']);const nextRows=page.locator('.os-ledger-col').nth(2).locator('.os-ledger-row');assert.equal(await nextRows.count(),3);assert.equal(await nextRows.nth(1).isDisabled(),true);assert.equal(await nextRows.nth(1).evaluate(e=>getComputedStyle(e).opacity),'1');await page.locator('.os-ledger-col').nth(1).locator('.os-ledger-row').first().click();assert.equal(await page.evaluate(()=>window.openedClassNote),'静力学与结构力学');await page.getByRole('button',{name:'选择课程',exact:true}).click();assert.equal(await page.locator('.os-note-course input').count(),4);await page.getByLabel('化工过程计算 记课堂笔记',{exact:true}).uncheck();await page.waitForTimeout(30);assert.deepEqual(await page.evaluate(()=>window.noteCourse),{id:'060112',on:false});await page.keyboard.press('Escape');await page.evaluate(()=>document.querySelector('.modal-container')?.remove());await page.screenshot({path:path.join(out,'daily-compact.png')});await page.evaluate(()=>v.setTab('today'));
+ await page.evaluate(()=>v.setTab('today'));await page.waitForTimeout(60);assert.equal(await page.locator('.os-heat-mini').count(),0,'今日页不再画小热力图');await page.evaluate(()=>v.setTab('daily'));await page.waitForTimeout(60);assert.deepEqual(await page.locator('.os-ledger-col').first().locator('.os-ledger-row').evaluateAll(rows=>rows.map(r=>r.className.match(/is-(missing|empty|measuring|short|done)/)[1])),['done','measuring','missing']);assert.deepEqual(await page.locator('.os-ledger-col').nth(1).locator('.os-ledger-row').evaluateAll(rows=>rows.map(r=>r.className.match(/is-(missing|empty|measuring|short|done)/)[1])),['done','short','empty']);assert.equal(await page.locator('.os-ledger-col').nth(1).locator('.os-ledger-pages').nth(1).innerText(),'1.4 / 2 页');assert.deepEqual(await page.locator('.os-ledger-backlog .os-ledger-row').evaluateAll(rows=>rows.map(r=>r.className.match(/is-(missing|empty|measuring|short|done)/)[1])),['empty','missing']);const nextRows=page.locator('.os-ledger-col').nth(2).locator('.os-ledger-row');assert.equal(await nextRows.count(),3);assert.equal(await nextRows.nth(1).isDisabled(),true);assert.equal(await nextRows.nth(1).evaluate(e=>getComputedStyle(e).opacity),'1');await page.locator('.os-ledger-col').nth(1).locator('.os-ledger-row').first().click();assert.equal(await page.evaluate(()=>window.openedClassNote),'静力学与结构力学');await page.getByRole('button',{name:'选择课程',exact:true}).click();assert.equal(await page.locator('.os-note-course input').count(),4);await page.getByLabel('化工过程计算 记课堂笔记',{exact:true}).uncheck();await page.waitForTimeout(30);assert.deepEqual(await page.evaluate(()=>window.noteCourse),{id:'060112',on:false});await page.keyboard.press('Escape');await page.evaluate(()=>document.querySelector('.modal-container')?.remove());await page.screenshot({path:path.join(out,'daily-compact.png')});await page.evaluate(()=>v.setTab('today'));
  // 今日页不再有要务选择器，也没有绑定条。
  assert.equal(await page.locator('.os-focus-picker, .os-focus-bind').count(),0);
  await page.evaluate(()=>{const e=document.createElement('div');e.className='markdown-preview-view';e.style.position='fixed';e.innerHTML='<div class="inline-title">版本迭代</div><h1>版本迭代</h1>';document.body.append(e);});
  assert.equal(await page.locator('.inline-title').isVisible(),false);assert.equal(await page.locator('.markdown-preview-view h1').isVisible(),true);
- // 同屏可见任务行数。6.1 之前是 5 条：行高 117px，其中一行是从不填的预算字段
- // 渲染出的固定噪声。这里量的是「完整落在面板可视区内」的行，不是 DOM 里的总数。
- await page.setViewportSize({width:1600,height:900});
- await page.evaluate(()=>v.setTab('tasks'));await page.waitForTimeout(220);
- const density=await page.evaluate(()=>{
-  const rows=[...document.querySelectorAll('.os-task-row')];
-  if(!rows.length)return {visible:0,pitch:0};
-  const body=rows[0].closest('[data-scroll],.os-panel-body')||rows[0].parentElement;
-  const box=body.getBoundingClientRect();
-  const visible=rows.filter(r=>{const b=r.getBoundingClientRect();return b.top>=box.top-0.5&&b.bottom<=box.bottom+0.5;}).length;
-  const pitch=rows.length>1?Math.round(rows[1].getBoundingClientRect().top-rows[0].getBoundingClientRect().top):0;
-  return {visible,pitch};
- });
- console.log(`行动页密度：同屏 ${density.visible} 条，行距 ${density.pitch}px`);
- assert.ok(density.visible>=9,`同屏可见任务行 ${density.visible} 条，6.1 起不应少于 9（6.0 是 5 条）`);
- assert.ok(density.pitch>0&&density.pitch<=70,`行距 ${density.pitch}px，应不超过 70（6.0 是 117）`);
 
  // 6.4 挂件设置弹窗。新弹窗最容易出的问题是字段横向溢出——
  // 这里量的是每个输入框在不在弹窗可见框内，而不是弹窗自己 scrollWidth 有没有变，
@@ -635,22 +557,21 @@ await firstRow.hover();await page.waitForTimeout(300);await firstRow.getByRole('
  await page.evaluate(()=>v.setTab('today'));
  {
   await page.setViewportSize({width:1100,height:720});await page.waitForTimeout(80);
-  const fit=await page.evaluate(()=>{
-   const stats=document.querySelector('.os-stats .os-panel-body'),scratch=document.querySelector('.os-scratchpad .os-panel-body');
-   return {stats:[stats.clientHeight,stats.scrollHeight],scratch:[scratch.clientHeight,scratch.scrollHeight]};
-  });
-  assert.ok(fit.stats[1]<=fit.stats[0]+1,'统计卡不应出现模块内滚动：'+JSON.stringify(fit));
-  assert.ok(fit.scratch[1]<=fit.scratch[0]+1,'闪念卡外层不应出现模块内滚动：'+JSON.stringify(fit));
+  // 7.5.5：闪念不再常驻，点专注块头上的「闪念」开一个玻璃弹层；草稿、排版预览、清空照旧。
+  assert.equal(await page.locator('.os-scratchpad-input').count(),0,'闪念不再常驻在页面上');
+  await page.locator('.os-today-focus').getByRole('button',{name:/闪念/}).click();await page.waitForTimeout(60);
   const scratch=page.getByLabel('快捷闪念草稿',{exact:true});
+  assert.equal(await scratch.isVisible(),true,'闪念弹层应当打开');
   await scratch.fill(String.raw`动量 \( p=mv \)`);await page.waitForTimeout(360);
   assert.equal(await page.locator('.os-scratchpad-preview').textContent(),'动量 $p=mv$','闪念预览应转换 LaTeX 定界符');
   assert.equal(await page.evaluate(()=>v.plugin.data.quickNotesDraft),String.raw`动量 \( p=mv \)`,'草稿应自动写入工作台数据');
-  const columns=await page.evaluate(()=>({scratch:document.querySelector('.os-scratchpad').parentElement.className,stats:document.querySelector('.os-stats').parentElement.className}));
-  assert.equal(columns.scratch,columns.stats,'快捷闪念必须和统计数据在同一中间栏');
+  const inside=await page.evaluate(()=>{const m=document.querySelector('.os-quick-notes-modal').getBoundingClientRect();return [...document.querySelectorAll('.os-quick-notes-modal textarea,.os-quick-notes-modal button')].every(e=>{const r=e.getBoundingClientRect();return r.left>=m.left-1&&r.right<=m.right+1;});});
+  assert.ok(inside,'闪念弹层里的输入框和按钮不许横向出框');
+  await page.screenshot({path:path.join(out,'scratchpad-modal.png')});
   await page.getByLabel('清空快捷闪念草稿',{exact:true}).click();
   assert.equal(await scratch.inputValue(),'','清空后输入框应为空');
   assert.equal(await page.evaluate(()=>v.plugin.data.quickNotesDraft),'','清空后持久化草稿也应为空');
-  await page.screenshot({path:path.join(out,'scratchpad-middle.png')});
+  await page.evaluate(()=>document.querySelector('.modal-container')?.remove());
  }
  // 7.4：挂件设置从左栏挪到页头右上角，左栏不再有这个入口，也不再有「快速捕获」。
  {

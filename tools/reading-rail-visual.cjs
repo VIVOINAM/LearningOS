@@ -171,6 +171,14 @@ table{border-collapse:collapse}th,td{border:1px solid #ddd;padding:6px 10px}th{b
         editor: { cm, getSelection: () => window.editorSelection || "", getCursor: () => ({ line: window.cursorLine || 0, ch: 0 }) },
       });
       window.leaf = { view, containerEl: document.querySelector(".workspace-leaf") };
+      // 切模式和 Obsidian 一样走 setViewState。busy 模拟标签页正忙：Obsidian 那时直接返回、什么都不做。
+      window.viewStates = []; window.busy = 0;
+      leaf.getViewState = () => ({ type: "markdown", state: { file: view.file.path, mode: window.mode, source: false } });
+      leaf.setViewState = async (s) => {
+        viewStates.push(s);
+        if (window.busy > 0) { window.busy--; return; }
+        if (s.state?.mode && s.state.mode !== window.mode) { setMode(s.state.mode); fire("layout-change"); }
+      };
       const split = (name) => ({ collapsed: false, collapse() { this.collapsed = true; splits.push(name + ":collapse"); }, expand() { this.collapsed = false; splits.push(name + ":expand"); } });
       window.p = {
         // 翻页先关着：前面各节按滚动写的断言不受它影响，翻页在第 10 节单独测。
@@ -500,6 +508,11 @@ table{border-collapse:collapse}th,td{border:1px solid #ddd;padding:6px 10px}th{b
       if (i === 1) { await page.mouse.move(800, 500); await page.screenshot({ path: path.join(out, "paged-middle-light.png") }); }
     }
     assert.equal((await flip("ArrowLeft")).scrollTop, 0, "第一页再往前翻不动");
+    // 上下键和左右键一样：↓ 往后翻一页，↑ 往前翻一页。
+    assert.equal((await flip("ArrowDown")).start, pages[1].start, "↓ 翻到下一页");
+    assert.equal((await flip("ArrowDown")).start, pages[2].start, "再按 ↓ 又往后一页");
+    assert.equal((await flip("ArrowUp")).start, pages[1].start, "↑ 翻回上一页");
+    assert.equal((await flip("ArrowUp")).scrollTop, 0, "↑ 回到第一页");
     // 一次滚轮手势只翻一页（触控板惯性是一串小事件）。
     const box = await page.locator(".markdown-preview-view").boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + 300);
@@ -556,6 +569,46 @@ table{border-collapse:collapse}th,td{border:1px solid #ddd;padding:6px 10px}th{b
     const moved = (await sectionY()) - y0;
     assert.ok(moved > 10 && Math.abs(shifted.start - shiftedFrom.start - moved) <= 1, `页首跟着内容挪了 ${moved}：${shiftedFrom.start} → ${shifted.start}`);
     await page.evaluate(() => { document.querySelector(".markdown-preview-sizer [data-line]").style.paddingTop = ""; });
+    await page.waitForTimeout(300);
+    // 实机：Obsidian 渲染完公式，隔 100ms 才把 MathJax 的样式表插进 head（finishRenderMath 的防抖），公式到那时才长到真实高度。
+    // sizer 的高被虚拟渲染器的 min-height 钉住，公式长高不改 sizer 的尺寸；样式表也不是 sizer 里的 DOM 变化。
+    // 第一稿只盯 sizer 和滚动容器，两边都不响：页底停在公式排好之前的位置，公式被拦腰剪掉、底下一片空白。
+    const grow = (px) => page.evaluate((px) => {
+      document.getElementById("late-math")?.remove();
+      if (!px) return;
+      const s = document.createElement("style"); s.id = "late-math";
+      s.textContent = `.markdown-preview-sizer .math-block { padding-bottom: ${px}px !important; }`;
+      document.head.append(s);
+    }, px);
+    const mathState = () => page.evaluate(() => {
+      const pager = [...rail.mounts.values()][0].pager, g = pager.geometry();
+      const r = document.querySelector(".markdown-preview-sizer .math-block").getBoundingClientRect(), bar = g.sizerTop + pager.end;
+      return { top: r.top - g.sizerTop, bottom: r.bottom - g.sizerTop, toBottomLine: g.bottom - r.bottom, sizer: g.sizerHeight, cut: r.top < bar - 1 && r.bottom > bar + 1 };
+    });
+    await page.evaluate(() => {
+      const sizer = document.querySelector(".markdown-preview-sizer"), sc = document.querySelector(".markdown-preview-view");
+      sizer.style.minHeight = `${sizer.getBoundingClientRect().height + 4000}px`;
+      // 像目录跳转一样跳过去：公式落在页底线上面一段，停稳后按新位置重新分页。
+      const g = [...rail.mounts.values()][0].pager.geometry(), r = sizer.querySelector(".math-block").getBoundingClientRect();
+      sc.scrollTop += r.bottom - (g.bottom - 150);
+    });
+    await page.waitForTimeout(500);
+    const fits = await mathState(), fitsPage = await pageState();
+    assert.ok(fits.top >= fitsPage.start - 1 && fits.bottom <= fitsPage.end + 1 && fits.toBottomLine < 300, `公式应当整个在这一页、离页底线不远：${JSON.stringify({ fits, fitsPage })}`);
+    const extra = Math.round(fits.toBottomLine + 40);
+    await grow(extra); await page.waitForTimeout(250);
+    const grown = await mathState();
+    assert.equal(grown.sizer, fits.sizer, "前提：sizer 被 min-height 钉住，公式长高不改它的尺寸");
+    assert.equal(grown.cut, false, `公式后来才长高，页底不能停在旧位置把它拦腰剪开：${JSON.stringify({ fits, grown, page: await pageState() })}`);
+    assert.equal((await pageState()).splitBottom, null, "公式长高以后页底不切行");
+    // 往回翻过来的一页也一样：当初记下的下一页页首在公式后面，公式长高、这一页放不下以后照旧翻过去，公式哪一页都不在。
+    await grow(0); await page.waitForTimeout(250);
+    await flip("ArrowRight"); await flip("ArrowLeft");
+    await grow(extra); await page.waitForTimeout(250);
+    const shrunk = await pageState(), onward = await flip("ArrowRight");
+    assert.equal(onward.start, shrunk.end, `往回翻过来的一页公式长高以后，往后翻要从这一页的页底接着：${JSON.stringify({ shrunk, onward })}`);
+    await grow(0);
+    await page.evaluate(() => { document.querySelector(".markdown-preview-sizer").style.minHeight = ""; });
     await page.waitForTimeout(300);
     // 实机：插件在后台标签页里重载，翻页器量不到尺寸；切回这篇时要自己重新分页，不能停在旧剪裁里。
     const hidden = await page.evaluate(async () => {
@@ -628,7 +681,64 @@ table{border-collapse:collapse}th,td{border:1px solid #ddd;padding:6px 10px}th{b
     await page.evaluate(() => { window.noLeaf = true; rail.sync(); });
     assert.equal(await page.locator(".lr-rail,.lr-reopen,.lr-pin-float").count(), 0);
     assert.ok(!(await page.locator(".view-content").evaluate((e) => e.classList.contains("lr-host"))));
+
+    // 13. 进课堂笔记就是翻页阅读。Obsidian 在同一个标签页里换笔记时沿用原来的模式：
+    // 上一篇在编辑，点链接、从文件列表进来的这一篇也在编辑，翻页就没了。
+    await page.setViewportSize({ width: 1600, height: 960 });
+    const DIR = "03 知识库/我的课程/2026-27/课堂笔记/089257 流体力学与化工基础/";
+    const enter = (file) => page.evaluate((path) => {
+      leaf.view.file = { path, extension: "md" };
+      fire("file-open", leaf.view.file); fire("layout-change");
+    }, file.includes("/") ? file : DIR + file);
+    const mode = async () => { await page.waitForTimeout(260); return page.evaluate(() => window.mode); };
+    const paged = () => page.locator(".view-content").evaluate((e) => e.classList.contains("lr-paged"));
+    await page.evaluate(() => { window.noLeaf = false; window.notice = ""; p.data.noteReading.paged = true; setMode("source"); });
+    await enter("2026-09-24 流体力学与化工基础.md");
+    assert.equal(await mode(), "preview", "编辑模式的标签页里换到一篇课堂笔记：进来就是阅读模式");
+    assert.ok(await paged(), "而且在翻页");
+    assert.equal(await page.getByRole("button", { name: "改回上下滚动", exact: true }).getAttribute("aria-pressed"), "true");
+    // 进来之后自己按 Ctrl+E 改成编辑：同一篇里不被切回去。
+    await page.evaluate(() => { setMode("source"); fire("layout-change"); });
+    assert.equal(await mode(), "source", "同一篇里自己切的编辑模式不被切回去");
+    assert.ok(!(await paged()), "编辑模式不翻页");
+    // 编辑模式里书本图标不按下（这一篇没在翻页）；点它是翻着读这一篇，不是把翻页关掉。
+    // 原来按总开关画成按下，一点就把翻页整个关了，之后进哪篇都不翻页。
+    const book = page.getByRole("button", { name: "翻页阅读", exact: true });
+    assert.equal(await book.getAttribute("aria-pressed"), "false");
+    await book.click();
+    assert.equal(await mode(), "preview", "编辑模式里点书本图标：切到翻页阅读");
+    assert.equal(await page.evaluate(() => p.data.noteReading.paged), true, "编辑模式里点书本图标不许把翻页关掉");
+    assert.ok(await paged());
+    await page.evaluate(() => { setMode("source"); fire("layout-change"); });
+    await page.waitForTimeout(150);
+    await page.evaluate(() => commands["reading-paged"].checkCallback(false));
+    assert.equal(await mode(), "preview", "命令同理");
+    assert.equal(await page.evaluate(() => p.data.noteReading.paged), true);
+    // 明说要编辑的入口（刚建的空笔记、「在 Obsidian 中编辑」）先打招呼：留在编辑模式。
+    await page.evaluate((path) => { setMode("source"); rail.keepEditing(leaf, path); }, DIR + "2026-09-28 流体力学与化工基础.md");
+    await enter("2026-09-28 流体力学与化工基础.md");
+    assert.equal(await mode(), "source", "明说要编辑的入口留在编辑模式");
+    // 改名不是换了一篇：正在编辑的笔记改个名，不被切回阅读模式。
+    await page.evaluate((path) => { const old = leaf.view.file.path; leaf.view.file.path = path; fire("rename", leaf.view.file, old); }, DIR + "2026-09-28 流体力学与化工基础（补）.md");
+    assert.equal(await mode(), "source", "改名不切模式");
+    // 别的笔记不管；从它回到课堂笔记照样切。
+    await enter("00 工作台/今日任务.md");
+    assert.equal(await mode(), "source", "不是课堂笔记的页不管");
+    await enter("2026-09-24 流体力学与化工基础.md");
+    assert.equal(await mode(), "preview", "从别的笔记回到课堂笔记，照样翻页阅读");
+    // Obsidian 的标签页还在忙着打开时，setViewState 直接返回：切完没切过去要再试。
+    await page.evaluate(() => { setMode("source"); fire("layout-change"); window.busy = 1; viewStates.length = 0; });
+    await enter("2026-09-21 流体力学与化工基础.md");
+    await page.waitForTimeout(200);
+    assert.equal(await mode(), "preview", "第一次被丢掉之后再试一次");
+    assert.equal(await page.evaluate(() => viewStates.length), 2);
+    // 翻页关着：不替人切模式。
+    await page.evaluate(() => { p.data.noteReading.paged = false; setMode("source"); fire("layout-change"); });
+    await enter("2026-09-22 流体力学与化工基础.md");
+    assert.equal(await mode(), "source", "翻页关着时不切模式");
+    assert.equal(await page.evaluate(() => window.notice || ""), "", "一路没有报错通知");
+
     assert.deepEqual(errors, []);
-    console.log("阅读栏：编辑 / 阅读两种模式挂载、三列（目录最左）、本题卡与本节题图、悬停钉住、命令钉块、目录跳转与手风琴、沉浸、两道分隔线、状态栏让位、翻页阅读、一列与抽屉、可读性（浅色 %j，深色 %j）全部通过。", light, dark);
+    console.log("阅读栏：编辑 / 阅读两种模式挂载、三列（目录最左）、本题卡与本节题图、悬停钉住、命令钉块、目录跳转与手风琴、沉浸、两道分隔线、状态栏让位、翻页阅读、一列与抽屉、进课堂笔记默认翻页阅读、可读性（浅色 %j，深色 %j）全部通过。", light, dark);
   } finally { await browser.close(); }
 })().catch((e) => { console.error(e); process.exitCode = 1; });

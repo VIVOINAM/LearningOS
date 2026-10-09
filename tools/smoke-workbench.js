@@ -26,6 +26,7 @@ function fakeElement(tag = "div") {
     getAttribute() { return null; },
     appendChild(child) { this.children.push(child); return child; },
     insertBefore(child) { this.children.push(child); return child; },
+    prepend(child) { this.children.unshift(child); return child; },
     replaceChildren() { this.children = []; },
     addEventListener() {},
     removeEventListener() {},

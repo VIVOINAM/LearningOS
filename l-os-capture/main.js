@@ -6,7 +6,7 @@ const {openReading}=require('../shared/open-reading');
 const {NoteStore} = require('./core/note-store');
 const {ensureFile, appendBlock} = require('../shared/vault-utils');
 const model = require("./core/capture-model.js");
-const {TaskIndex, update, select} = require('./core/task-index');
+const {TaskIndex, update, select, nextReminder} = require('./core/task-index');
 
 const PATH = {
   inbox: "01 收件箱/收件箱.md",
@@ -67,7 +67,6 @@ class CaptureModal extends Modal {
  */
 class LOSCapture extends Plugin {
   async onload() {
-    this.registerInterval(window.setInterval(()=>this.checkReminders().catch(console.error),30000));
     this.notes = new NoteStore(this.app);
     this.taskModel = model;
     this.apiVersion = 1;
@@ -76,7 +75,11 @@ class LOSCapture extends Plugin {
     for (const event of ['modify', 'create', 'delete', 'rename']) this.registerEvent(this.app.vault.on(event, (file, oldPath) => {
       this.index.invalidate(file);
       if (oldPath) this.index.invalidate({path:oldPath});
+      this.scheduleReminders();
     }));
+    // 提醒：算出最近一次、只设一个定时器；任务一变就重算（上面的文件事件）。
+    this.register(() => { clearTimeout(this.reminderTimer); clearTimeout(this.reminderDebounce); });
+    this.app.workspace.onLayoutReady?.(() => this.scheduleReminders());
 
     this.addCommand({id:'new-note',name:'新建独立笔记',callback:()=>this.createNote()});
     for(const [action,name] of [['done','完成当前笔记'],['reopen','当前笔记置为待办'],['delete','删除当前笔记（回收站）']]) {
@@ -211,16 +214,27 @@ class LOSCapture extends Plugin {
     await this.append(path,creation.line(v,id),path===PATH.tasks?'# 今日任务\n':'');
     return (await this.index.all()).find(t=>t.id===id);
   }
+  /**
+   * 重算下一次提醒。文件事件一阵一阵来（打字时每两秒存一次），隔半秒再算；
+   * 最长只等一小时就醒一次重算——电脑睡过去再醒来，setTimeout 不一定准时。
+   */
+  scheduleReminders(){
+    clearTimeout(this.reminderDebounce);
+    this.reminderDebounce=setTimeout(async()=>{
+      clearTimeout(this.reminderTimer);this.reminderTimer=null;
+      let next=null;try{next=nextReminder(await this.index.all());}catch(e){console.error(e);return;}
+      if(next===null)return;
+      const wait=Math.max(0,Math.min(next-Date.now(),3600000));
+      this.reminderTimer=setTimeout(()=>this.checkReminders().catch(console.error).finally(()=>this.scheduleReminders()),wait);
+      this.reminderTimer?.unref?.();
+    },500);
+    this.reminderDebounce?.unref?.();
+  }
   async checkReminders(){
     if(this.reminderBusy)return;this.reminderBusy=true;
     try{for(const task of await this.index.all())if(!task.done&&!task.deleted&&task.reminder_at&&task.reminder_sent!==task.reminder_at&&Date.parse(task.reminder_at)<=Date.now()){
       await this.patchTask(task,{reminder_sent:task.reminder_at});new Notice('任务提醒：'+task.text,10000);
     }}finally{this.reminderBusy=false;}
-  }
-  async addProjectTask(file,text) {
-    if(!file.path.startsWith('02 项目/')||file.extension!=='md')throw Error('请选择项目笔记');
-    const line=model.taskLine(model.clean(text),`${Date.now()}-${Math.random().toString(36).slice(2,8)}`);
-    return this.append(file.path,line+' <!-- scheduled:backlog -->','');
   }
   async addTask(text, info = {}) {
     const title = model.clean(text);

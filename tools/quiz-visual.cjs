@@ -61,15 +61,16 @@ module.exports=async function quizChecks(page,out){
   const answers=await page.evaluate(()=>JSON.parse(hubFiles.find(f=>f.path==='03 知识库/周五自测/2026-W39 作答.json').body));
   assert.equal(answers.attempts.filter(a=>a.course==='057274'&&a.first).length,10);
   await page.screenshot({path:path.join(out,'quiz-result.png'),fullPage:false});
-  // 同一份自测记录立即汇入学习进展，再从进展返回该课程的自测结果。
+  // 同一份自测记录立即汇入学习进展：时间线上的概念带上「能应用 · 自测」「需巩固」，下一步是补最早讲的那个需巩固的概念。
   await page.evaluate(()=>v.showOutcomes('057274'));
-  assert.match(await page.locator('.os-progress-course').innerText(),/自测 · 能应用/);
-  assert.match(await page.locator('.os-progress-course').innerText(),/静水压力/);
-  assert.match(await page.locator('.os-progress-course').innerText(),/待补强/);
+  const line=page.locator('.os-progress-line');
+  assert.match(await line.innerText(),/能应用 · 自测/);
+  assert.match(await line.innerText(),/静水压力/);
+  assert.ok(await line.locator('.os-progress-concept.is-review').count()>=1,'答错的概念在时间线上是需巩固');
+  assert.match(await page.locator('.os-progress-go .os-progress-next').innerText(),/^补强：/);
   await page.screenshot({path:path.join(out,'learning-progress-tested.png')});
-  await page.getByRole('button',{name:'去自测补强',exact:true}).click();
-  // UI 默认进入本周；夹具固定 W39，避免测试随日历失效。
-  await page.evaluate(async()=>{v.quizState.week='2026-W39';await v.refresh(true);});
+  // 回到这门课的自测结果。UI 默认进入本周；夹具固定 W39，避免测试随日历失效。
+  await page.evaluate(async()=>{v.quizState={week:'2026-W39',course:'057274',redo:null};await v.setTab('quiz');});
   await page.waitForSelector('.os-quiz-summary');
 
   // ---- 标「这题有问题」：q01 不再计分，分布荷载只剩 q02（应用题，对）→ 能应用 ----

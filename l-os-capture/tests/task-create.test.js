@@ -15,3 +15,11 @@ test('今日任务可以不归属项目',()=>{
 test('完成后创建独立周期实例，重置清单与提醒，跨月日期正确',()=>{
  const raw=create.line({title:'每日复习',scheduled:'2026-01-31',repeat:'daily',reminder_at:'2026-01-31T09:00',checklist:[{text:'卡片',done:true}]},'a');const t=index.parse(raw,'a.md')[0];const next=index.parse(create.repeatLine(t,'2026-01-31','b'),'a.md')[0];assert.equal(next.id,'b');assert.equal(next.scheduled,'2026-02-01');assert.equal(next.checklist[0].done,false);assert.equal(next.reminder_at,'2026-02-01T09:00');assert.equal(next.reminder_sent,'');assert.equal(create.nextDate('2026-12-31','custom',3),'2027-01-03');assert.equal(create.repeatLine({...t,repeat:'once'},'2026-01-31','c'),null);
 });
+test('新建任务不预填估算，课程只收六位代码',()=>{
+ const v=create.normalize({title:'交作业'});assert.equal(v.estimated_pomodoros,null);assert.equal(v.course,'');
+ const task=index.parse(create.line({title:'交作业',course:'057274'},'c'),'00 工作台/今日任务.md')[0];
+ assert.equal(task.course,'057274');assert.equal(task.estimated_pomodoros,null);
+ assert.equal(create.normalize({title:'A',estimated_pomodoros:''}).estimated_pomodoros,null);
+ assert.equal(create.normalize({title:'A',estimated_pomodoros:'2'}).estimated_pomodoros,2);
+ assert.throws(()=>create.normalize({title:'A',course:'静力学'}));
+});

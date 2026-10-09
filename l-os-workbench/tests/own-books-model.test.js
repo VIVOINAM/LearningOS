@@ -74,7 +74,8 @@ test("book/ 里没登记的 PDF 归进「未登记」，登记了但找不到的
   assert.match(M.shelfSummary(groups), /^3 本/);
 });
 
-test("库里真实的登记表：book/ 每份 PDF 都登记了，MATLAB 手册挂着它的编写计划", () => {
+test("库里真实的登记表：book/ 每份 PDF 都登记了，MATLAB 手册挂着它的编写计划", t => {
+  if (!fs.existsSync(path.join(VAULT, M.REGISTRY))) return t.skip("需要本地学习库教材登记表");
   const text = fs.readFileSync(path.join(VAULT, M.REGISTRY), "utf8");
   const pdfs = fs.readdirSync(path.join(VAULT, "book")).filter(n => n.endsWith(".pdf")).map(n => "book/" + n.normalize("NFC"));
   const exists = p => fs.existsSync(path.join(VAULT, p));

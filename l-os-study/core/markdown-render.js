@@ -20,7 +20,8 @@ function fallback(target, markdown, error) {
 /**
  * 把一段 Markdown 渲染进容器。
  *
- * MarkdownRenderer 是异步的，调用方不等它——侧栏重画很频繁，等它会把列表卡住。
+ * MarkdownRenderer 是异步的，调用方一般不等它——侧栏重画很频繁，等它会把列表卡住。
+ * 返回渲染完成的 Promise（失败也 resolve），要在渲染结果上再加东西的（书架给 PDF 链接标读到哪）才等。
  * owner 决定这些子组件什么时候被回收：传面板或弹窗自己的 Component，关掉即清理。
  */
 function renderMarkdown(app, owner, target, markdown, sourcePath = "") {
@@ -31,9 +32,10 @@ function renderMarkdown(app, owner, target, markdown, sourcePath = "") {
     const result = MarkdownRenderer.render
       ? MarkdownRenderer.render(app, markdown, target, sourcePath, owner)
       : MarkdownRenderer.renderMarkdown(markdown, target, sourcePath, owner);
-    void Promise.resolve(result).catch((error) => fallback(target, markdown, error));
+    return Promise.resolve(result).catch((error) => fallback(target, markdown, error));
   } catch (error) {
     fallback(target, markdown, error);
+    return Promise.resolve();
   }
 }
 

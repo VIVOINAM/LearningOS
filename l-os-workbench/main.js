@@ -1,20 +1,19 @@
 "use strict";
 const { Plugin, Modal, Notice, parseYaml, loadMathJax, MarkdownRenderer, Component } = require('obsidian');
 const {openReading}=require('../shared/open-reading');
-const {FocusSelection}=require('./focus-selection');
 const {ensureFile} = require('../shared/vault-utils');
 const {el, btn: domBtn} = require('../shared/dom');
 const {ReadingFlow} = require('./reading-flow');
 const {ReadingRail} = require('./reading-rail');
-const {EstimateModal} = require('./estimate-modal');
-const {estimateSuggestion, hasWorked} = require('./console-model');
 const {insertQuickNote} = require('./scratchpad-model');
 const {parseTimetable, todayAgenda, activeOn} = require('./timetable-model');
 const CN = require('./class-notes');
+const TM = require('./task-model');
 const CL = require('./class-ledger');
 const {measureNote} = require('./note-pages');
 const CI = require('./course-index');
 const {focusExplorerFolder} = require('./focus-explorer');
+const WB = require('./webeep-sync');
 const { ConsoleView, NAV: NAV_TABS, NAV_KEYS, LEAF_LABELS, LEAVES } = require("./console-view.js");
 // A bundled fallback keeps the workbench compatible when the standalone timer plugin is disabled.
 const T = require("../shared/disabled-timer.js");
@@ -154,7 +153,6 @@ class CourseBooks extends Modal {
   }
   onClose(){this.contentEl.empty();}
 }
-function planInfo(task) { try {const match=task.raw?.match(/<!-- plan:([^ ]+) -->/);return match?JSON.parse(decodeURIComponent(match[1])):{};}catch{return {};} }
 function createWorkbenchData(plugin) {
   const raw = plugin.rawData;
   return new Proxy(raw, {
@@ -176,6 +174,8 @@ function createWorkbenchData(plugin) {
 class LOSWorkbench extends Plugin {
   async onload() {
     this.views = new Set(); this.queue = Promise.resolve(); this.writeQueue = Promise.resolve();
+    // 插件停用或重载时停掉还在等书签的 WeBeep 同步（它占着 8765 端口）。
+    this.register(() => WB.stop());
     this.rawData = Object.assign(
       {
         timer: T.initial(),
@@ -191,7 +191,6 @@ class LOSWorkbench extends Plugin {
     this.focus = this.app.plugins.getPlugin('l-os-focus') || null;
     this.data = createWorkbenchData(this);
     this.readingRail=new ReadingRail(this);this.readingRail.start();
-    this.focusSelection=new FocusSelection(this);
     this.readingFlow = new ReadingFlow(this);
     this.register(() => {this.readingFlow.dispose();});
     Object.defineProperty(this, 'timerCore', {
@@ -221,11 +220,12 @@ class LOSWorkbench extends Plugin {
     this.addCommand({id:'versions', name:'打开版本迭代', callback:()=>this.openVersionLog()});
     // 五个顶层入口拿 Alt+1–5。6.3 之前是十项占满 Alt+1–9 加 Alt+0，
     // 而其中几项（疑问常年 1 条）根本不值得一个快捷键。
-    NAV_TABS.forEach(([id, label], index) => {
+    NAV_TABS.forEach(([id, label]) => {
       this.addCommand({
         id: `go-${id}`,
         name: `切换到「${label}」`,
-        hotkeys: [{modifiers:['Alt'], key:String(NAV_KEYS[id] ?? index + 1)}],
+        // 数字键用完之后加的入口（朗读）不带默认快捷键，原来的 `?? index + 1` 会给它一个不存在的 Alt+11。
+        ...(id in NAV_KEYS ? {hotkeys: [{modifiers:['Alt'], key:String(NAV_KEYS[id])}]} : {}),
         callback: () => this.goTab(id),
       });
     });
@@ -256,6 +256,11 @@ class LOSWorkbench extends Plugin {
       });
     });
     this.registerEvent(this.app.workspace.on('file-open', file => {
+      // 今日页「继续」的那一行：最近打开的一篇课堂笔记（只记路径和时间，7.6 的阅读进度来了再加读到哪）。
+      if (CN.isClassNote(file?.path) && this.data.lastClassNote?.path !== file.path) {
+        this.data.lastClassNote = {path: file.path, at: Date.now()};
+        this.save().catch(console.error);
+      }
       if (!isTextbook(file)) return;
       this.beginReading(file).catch(console.error);
       this.study?.attachFile?.(file)?.catch?.(error => new Notice(error.message));
@@ -271,7 +276,7 @@ class LOSWorkbench extends Plugin {
     this.registerEvent(this.app.workspace.on('l-os-focus:changed', () => this.tickViews()));
     let debounce;
     const changed = () => { clearTimeout(debounce); debounce = setTimeout(()=>this.run(async()=>{ await this.syncDailySummary(); await this.refresh(); }).catch(console.error), 250); };
-    for (const event of ['modify','create','delete','rename']) this.registerEvent(this.app.vault.on(event, (file,oldPath)=>{this.focusSelection.invalidate(file);if(oldPath)this.focusSelection.invalidate({path:oldPath});changed();}));
+    for (const event of ['modify','create','delete','rename']) this.registerEvent(this.app.vault.on(event, ()=>changed()));
     this.registerEvent(this.app.metadataCache.on('changed', changed)); this.register(()=>clearTimeout(debounce));
     // 课堂笔记改过之后重新量页数：写满两页就勾掉那条「总结笔记」任务。
     // 打字时 Obsidian 每隔两秒存一次，等停手三秒再量，不在打字的时候排版一整篇。
@@ -303,49 +308,42 @@ class LOSWorkbench extends Plugin {
     // 课堂笔记：粘贴 / 拖进来的图片存进这门课自己的「附件」，复制来的 \(…\) \[…\] 改成 $ 写法。
     this.registerEvent(this.app.workspace.on('editor-paste', (evt, editor, info) => this.classNotePaste(evt, editor, info)));
     this.registerEvent(this.app.workspace.on('editor-drop', (evt, editor, info) => this.classNoteDrop(evt, editor, info)));
+    // 行动页的任务卡、学习进展的笔记卡：Esc 关掉。只在工作台是当前标签、页上真开着卡、没有弹窗菜单时接手。
+    const closeCard = () => {
+      if (document.querySelector('.modal-container, .menu, .suggestion-container, .prompt')) return false;
+      const view = this.app.workspace.activeLeaf?.view;
+      return !!(view && this.views.has(view) && ['tasks', 'outcomes'].includes(view.tab) && view.closeTaskCard?.());
+    };
+    const escape = this.app.scope?.register?.([], 'Escape', () => (closeCard() ? false : undefined));
+    if (escape) this.register(() => this.app.scope.unregister(escape));
     this.addCommand({id:'class-note', name:'打开今天的课堂笔记', callback:()=>this.openCurrentClassNote().catch(e=>new Notice(e.message))});
     this.addCommand({id:'normalize-math', name:'把当前笔记的公式改成 Obsidian 写法', editorCallback:editor=>this.normalizeEditorMath(editor)});
     this.app.workspace.onLayoutReady(() => this.loadMathPreamble());
     this.app.workspace.onLayoutReady(() => this.run(async () => { await this.flushLogs(); await this.syncDailySummary(); await this.activate(); }));
-    this.app.workspace.onLayoutReady(() => this.maybeSyncClassTasks());
   }
   run(fn) { const next = this.queue.then(fn); this.queue = next.catch(e=>{ console.error(e); new Notice(`工作台：${e.message}`); }); return next; }
   async addPlan(text, info = {}) {
     await this.captureOwner().addTask(text, info);
     await this.syncDailySummary(); await this.refresh();
   }
-  async startPlan(task,{openDocument=true}={}){
-    const info=planInfo(task),c=COURSES.find(c=>c.id===info.course),target=this.study?.taskTarget(task.raw);
-    const path=info.path||target?.path||(c?preferredBook(this,c):'');
+  /**
+   * 任务卡的「开始专注」：带任务 id 开计时，已专注分钟才有数（行动模块重构方案 · 二）。
+   * 疑问任务（plan 注释或 study-task 里有 PDF）顺带打开那本 PDF、翻到那一页；
+   * 只挂了课程的任务不开教材——交作业不等于读书。不再问估算。
+   * PDF 找不到也照样开始计时，只提示一句：开工不该被来源挡住。
+   */
+  async startTaskFocus(task,{openDocument=true}={}){
+    const info=TM.planInfo(task),target=this.study?.taskTarget(task.raw);
+    const path=info.path||target?.path||'',page=info.path?info.page:target?.page;
     const file=path?this.app.vault.getAbstractFileByPath(path):null;
-    if(openDocument&&path&&!isTextbook(file))throw Error('关联教材已移动或删除，请重新关联。');
     if(!task.id)Object.assign(task,await this.captureOwner().patchTask(task,{}));
     if((await this.captureOwner().index.all()).filter(t=>t.id===task.id&&!t.deleted).length!==1)throw Error('任务 ID 不唯一，请检查复制的任务行');
-    await this.askEstimate(task);
     await this.focusOwner().dispatch('start', {task:task.text,taskId:task.id,minutes:task.budget_unit_minutes,project:task.project||(task.path.startsWith('02 项目/')?task.path:'')});
-
-    if(file&&openDocument){await this.openTextbook(file);const page=info.path?info.page:target?.page;if(page&&this.study){const ctx=await this.study.attachFile(file);if(ctx)await this.study.jump(ctx,{page});}}
+    if(openDocument&&path){
+      if(!isTextbook(file))new Notice('计时已开始；这条任务的 PDF 已移动或删除。');
+      else{await this.openTextbook(file);if(page&&this.study){const ctx=await this.study.attachFile(file);if(ctx)await this.study.jump(ctx,{page});}}
+    }
     await this.refresh();
-  }
-  /**
-   * 第一次真正开工时问一次估算。做过的任务不问，已经估过的不问，
-   * 「先不估」和直接关掉一样——这一问永远不挡住开始专注。
-   */
-  async askEstimate(task) {
-    if (Number(task.estimated_pomodoros) > 0) return;
-    if (hasWorked(this.data.sessions || [], task.id)) return;
-    let tasks = [];
-    try { tasks = await this.captureOwner().index.all(); } catch { tasks = []; }
-    const suggestion = estimateSuggestion({tasks: tasks.filter(t => !t.deleted), task});
-    // 弹窗出不来就当作「先不估」。这一问是个可有可无的补充，
-    // 任何情况下都不该把开始专注卡住。
-    const choice = await new Promise(resolve => {
-      try { new EstimateModal(this.app, task, suggestion, resolve).open(); }
-      catch (error) { console.warn('l-os-workbench: 估算弹窗未能打开', error); resolve(0); }
-    });
-    if (!(choice > 0)) return;
-    const unit = task.budget_unit_minutes || this.focus?.settings?.().focusMinutes || 25;
-    Object.assign(task, await this.captureOwner().patchTask(task, {estimated_pomodoros: choice, budget_unit_minutes: unit}));
   }
 
   async syncCourse(c) {
@@ -457,18 +455,30 @@ class LOSWorkbench extends Plugin {
     })();
     this.returning=run.finally(()=>{this.returning=null;});return this.returning;
   }
+  /**
+   * 任务卡的「在原处打开」：疑问任务（plan 注释或 study-task 里有 PDF）开到那本 PDF 那一页；
+   * 其余开到来源笔记里那一行。行号按原文重新找，行被挪过也跟得上；找不到就只开笔记。
+   */
   async openTask(task) {
+    const info=TM.planInfo(task),target=this.study?.taskTarget(task.raw);
+    const pdf=info.path||target?.path||'',page=info.path?info.page:target?.page;
+    if(pdf){
+      const book=this.app.vault.getAbstractFileByPath(pdf);
+      if(!isTextbook(book))throw Error('这条任务的 PDF 已移动或删除');
+      await this.openTextbook(book);
+      if(page&&this.study){const ctx=await this.study.attachFile(book);if(ctx)await this.study.jump(ctx,{page});}
+      return;
+    }
     const file=this.app.vault.getAbstractFileByPath(task.path);
     if(!file)throw Error('任务来源已移动或删除');
-    const content=await this.app.vault.read(file), lines=content.split('\n');
-    const raw=task.deleted?`<!-- deleted-task:${encodeURIComponent(task.raw)} -->`:task.raw;
-    const index=lines[task.index]?.replace(/\r$/,'')===raw.replace(/\r$/,'')?task.index:lines.findIndex(line=>line.replace(/\r$/,'')===raw.replace(/\r$/,''));
-    if(index<0)throw Error('任务已变化，请刷新后重试');
-    await this.open(file.path);
+    const lines=(await this.app.vault.cachedRead(file)).split('\n').map(line=>line.replace(/\r$/,''));
+    const raw=(task.deleted?`<!-- deleted-task:${encodeURIComponent(task.raw)} -->`:task.raw).replace(/\r$/,'');
+    const index=lines[task.index]===raw?task.index:lines.indexOf(raw);
+    await openReading(this.app,file.path,index>=0?{line:index}:{});
   }
   open(path) {return openReading(this.app,path);}
   async refresh() { await Promise.all([...this.views].map(v=>v.refresh())); }
-  tickViews() { this.bindOwners(); this.study?.settle(); this.maybeSyncClassTasks(); if(this.readingToggle) { const t=this.data.timer; const rl=t.status==='running'?'暂停':t.status==='paused'?'继续':(this.readingFile()?'继续专注':(t.phase==='focus'?'开始专注':'开始休息')); if(this.readingToggle.textContent!==rl)this.readingToggle.textContent=rl; this.readingStop.disabled=t.status==='idle'; } for (const v of this.views) v.tick(); const t=this.data.timer; const label = t.status==='idle' ? '◈ 工作台' : `◷ ${t.phase==='focus'?'专注':'休息'} ${Math.ceil(this.timerCore.remaining(t)/60)} 分钟${t.status==='paused'?' · 暂停':''}`;
+  tickViews() { this.bindOwners(); this.study?.settle(); if(this.readingToggle) { const t=this.data.timer; const rl=t.status==='running'?'暂停':t.status==='paused'?'继续':(this.readingFile()?'继续专注':(t.phase==='focus'?'开始专注':'开始休息')); if(this.readingToggle.textContent!==rl)this.readingToggle.textContent=rl; this.readingStop.disabled=t.status==='idle'; } for (const v of this.views) v.tick(); const t=this.data.timer; const label = t.status==='idle' ? '◈ 工作台' : `◷ ${t.phase==='focus'?'专注':'休息'} ${Math.ceil(this.timerCore.remaining(t)/60)} 分钟${t.status==='paused'?' · 暂停':''}`;
     // 同理：这行字一分钟才变一次，却每秒被重写一遍。
     if (this.status.textContent !== label) this.status.textContent = label; }
   minutes() { return this.data.timer.phase === 'focus' ? this.data.focusMinutes : this.data.breakMinutes; }
@@ -518,10 +528,6 @@ class LOSWorkbench extends Plugin {
       await this.save();
     });
   }
-  async writePriority(key = day()) { const f=await this.daily(new Date(key+'T12:00:00').getTime()); const value=`<!-- cw-priority -->\n今天最重要的一件事：${this.data.priorities[key] || ''}\n<!-- /cw-priority -->`; await this.app.vault.process(f,c=>c.includes('<!-- cw-priority -->')?c.replace(/<!-- cw-priority -->[\s\S]*?<!-- \/cw-priority -->/,()=>value):c+'\n'+value+'\n'); }
-  updatePriority(value, showNotice = false, key = day()) { return this.run(async()=>{ this.data.priorities[key] = clean(value); await this.save(); await this.writePriority(key); await this.syncDailySummary(); if(showNotice) new Notice('今日要务已保存到日记。'); }); }
-  /** 不经过 this.run 的要务写入：供 FocusSelection 在自己的队列里调用，避免队列自锁。 */
-  async writePriorityDirect(key, text) { this.data.priorities[key] = clean(text); await this.save(); await this.writePriority(key); }
   async taskStats() {
     return this.app.plugins.getPlugin('l-os-capture')?.taskStats?.() || {done:0,open:0};
   }
@@ -543,29 +549,6 @@ class LOSWorkbench extends Plugin {
     if(file){const raw=await this.app.vault.cachedRead(file),yaml=raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);const fm=yaml?(parseYaml(yaml[1])||{}):{};for(const t of fm.rollover_tasks||[])if(!report.pending.some(x=>x.id===t.id))report.pending.push(t);}
     return report;
   }
-  async saveDailyFeedback(file,field,value){
-    if(!['aha','energy','attention','friction'].includes(field))throw Error('无效反馈字段');
-    if(['energy','attention'].includes(field)&&value!==''&&(!Number.isInteger(Number(value))||Number(value)<1||Number(value)>5))throw Error('评分须为 1–5 的整数');
-    await this.app.fileManager.processFrontMatter(file,fm=>{fm[field]=value;});
-    if(field==='aha')await this.app.vault.process(file,text=>{const block=`<!-- los-aha -->\n> [!tip] 一句话洞察\n> ${String(value).replace(/[\r\n]+/g,' ')}\n<!-- /los-aha -->`;return text.includes('<!-- los-aha -->')?text.replace(/<!-- los-aha -->[\s\S]*?<!-- \/los-aha -->/,()=>block):text+'\n'+block+'\n';});
-  }
-  async setTomorrow(key,task){
-    const {nextDay}=require('./daily-audit'),next=nextDay(key),file=await this.daily(new Date(key+'T12:00:00').getTime());
-    const stable=await this.focusSelection.select(task,next);
-    if(stable.scheduled===key||stable.due&&stable.due<=key)await this.app.fileManager.processFrontMatter(file,fm=>{const rows=Array.isArray(fm.rollover_tasks)?fm.rollover_tasks:[];fm.rollover_tasks=[...rows.filter(t=>t.id!==stable.id),{id:stable.id,text:stable.text,path:stable.path,rolledOver:true}];});
-    await this.captureOwner().patchTask(stable,{scheduled:next});
-    await this.app.fileManager.processFrontMatter(file,fm=>{fm.tomorrow_task_id=stable.id;fm.tomorrow_task=stable.text;});
-  }
-  async rolloverDaily(key){
-    return this.run(async()=>{
-      const {nextDay}=require('./daily-audit'),report=await this.dailyAudit(key),next=nextDay(key),file=await this.daily(new Date(key+'T12:00:00').getTime());
-      const current=await this.captureOwner().index.all();
-      const pending=current.filter(t=>!t.done&&!t.deleted&&t.scheduled!==next&&report.pending.some(x=>x.id===t.id&&!!t.id||x.path===t.path&&x.text===t.text));
-      await this.app.fileManager.processFrontMatter(file,fm=>{fm.rollover_tasks=report.pending.map(t=>({id:t.id||t.path+':'+t.index,text:t.text,path:t.path,rolledOver:true}));});
-      for(const t of pending)await this.captureOwner().patchTask(t,{scheduled:next});
-      await this.syncDailySummary(new Date(key+'T12:00:00').getTime());
-    });
-  }
   async syncDailySummary(time = Date.now()) {
     const key=day(time),f=await this.daily(time),report=await this.dailyAudit(key,false),block=require('./daily-audit').markdown(report,key);
     const update=c=>c.includes('<!-- cw-daily-summary -->')?c.replace(/<!-- cw-daily-summary -->[\s\S]*?<!-- \/cw-daily-summary -->/,()=>block):c.trimEnd()+'\n\n'+block+'\n';
@@ -586,8 +569,6 @@ class LOSWorkbench extends Plugin {
     if (!owner?.listTasks) throw Error('请启用或更新 L-OS 捕获插件');
     return owner;
   }
-  async tasks() { return this.app.plugins.getPlugin('l-os-capture')?.listTasks?.() || []; }
-  async completeTask(task) { await this.captureOwner().updateTask(task, 'done'); await this.syncDailySummary(); }
   captureTask() { return this.captureOwner().captureTask(); }
   captureNote() { return this.captureOwner().captureNote(); }
   captureProject() { return this.captureOwner().captureProject(); }
@@ -597,16 +578,44 @@ class LOSWorkbench extends Plugin {
 
 // V4 presentation API: pure view layer reads these, no direct access to module globals.
 LOSWorkbench.prototype.courseCatalog = function () { return COURSES; };
-// 今日排序要用：任务挂在哪门课上，以及每门课现在有多急。
-// planInfo 解析的是任务行尾那段 <!-- plan:... -->，课程 id 就在里面。
-// 自动建的「总结笔记」任务没有 plan 注释，课程代码在标签里。
-LOSWorkbench.prototype.courseIdFor = function (task) { return planInfo(task).course || CN.courseOfTask(task); };
+// 任务挂在哪门课上：显式 course → plan 注释 → 自动任务标签 → 笔记路径 → 所属项目（task-model.courseOf）。
+// 项目的课程写在项目笔记 frontmatter 的 course 里，从 metadataCache 读，不读盘。
+LOSWorkbench.prototype.courseIdFor = function (task) {
+  return TM.courseOf(task, {projectCourse: path => this.app.metadataCache?.getCache?.(path)?.frontmatter?.course});
+};
+/**
+ * 行动页「空项目」的归档：挪到 07 归档/项目/，不进回收站——要用时从那里拿回来。
+ * 07 归档/ 在任务索引之外，挪走之后它们也不再出现在列表栏里。重名时后面加 (2)、(3)。
+ */
+LOSWorkbench.prototype.archiveProjects = async function (files) {
+  const vault = this.app.vault, folder = '07 归档/项目';
+  if (!vault.getAbstractFileByPath(folder)) {
+    try { await vault.createFolder(folder); } catch (error) { if (!vault.getAbstractFileByPath(folder)) throw error; }
+  }
+  const moved = [];
+  for (const file of files) {
+    let target = `${folder}/${file.name || file.basename + '.md'}`;
+    for (let n = 2; vault.getAbstractFileByPath(target); n++) target = `${folder}/${file.basename} (${n}).md`;
+    await this.app.fileManager.renameFile(file, target);
+    moved.push(target);
+  }
+  return moved;
+};
 LOSWorkbench.prototype.courseUrgencyMap = function () {
   const out = {};
   for (const c of COURSES) out[c.id] = {exam: courseState(this, c).exam, weekMinutes: courseStats(this, c).minutes};
   return out;
 };
 LOSWorkbench.prototype.courseStateFor = function (course) { return courseState(this, course); };
+/** 学习页课程主页上原地改「下一步」：写进课程状态，顺手同步课程主页笔记里那一段（和课程设置保存同一条路）。 */
+LOSWorkbench.prototype.setCourseNext = async function (course, value) {
+  const c = COURSES.find(x => x.id === course.id) || course;
+  this.data.courses ||= {};
+  const previous = this.data.courses[c.id];
+  this.data.courses[c.id] = {...courseState(this, c), next: clean(value)};
+  try { await this.save(); } catch (error) { this.data.courses[c.id] = previous; throw error; }
+  await this.syncCourse(c);
+};
 LOSWorkbench.prototype.courseBooksFor = function (course) { return courseBooks(this, course); };
 LOSWorkbench.prototype.courseCodeFor = function (course) { return courseCode(this, course); };
 LOSWorkbench.prototype.preferredBookFor = function (course) { return preferredBook(this, course); };
@@ -651,10 +660,7 @@ LOSWorkbench.prototype.openTimetable = async function () {
   await this.open(t.path);
 };
 
-/**
- * 课堂笔记（见 class-notes.js）。今日页「今天的课」点一行进这里：没有就按模板建，
- * 然后在编辑模式打开——库的默认打开方式是阅读模式，上课要的是能直接打字。
- */
+/** 课堂笔记（见 class-notes.js）：这门课这一天的那篇，没有就按模板建。 */
 LOSWorkbench.prototype.ensureClassNote = async function (course, key, now = new Date()) {
   const path = CN.notePath(course, key);
   const existing = this.app.vault.getAbstractFileByPath(path);
@@ -665,15 +671,22 @@ LOSWorkbench.prototype.ensureClassNote = async function (course, key, now = new 
   const file = await ensureFile(this.app, path, CN.noteTemplate({course, key, sessions, coursePath: coursePath(course)}));
   return {file, created: true};
 };
+/**
+ * 今日页「今天的课」、回顾页的账本点一行进这里。有内容的笔记是拿来读的：和别处一样翻页阅读打开。
+ * 刚建的、只有模板的空壳没什么可读，进编辑模式，光标放到「课堂记录」下面那一行，打开就能记。
+ * 原来一律进编辑模式（「上课要能直接打字」），可翻页只在阅读模式里有，从这里进课堂笔记就从来不翻页。
+ */
 LOSWorkbench.prototype.openClassNote = async function (course, now = new Date()) {
   const key = day(now.getTime());
   const {file, created} = await this.ensureClassNote(course, key, now);
+  if (!created && !CL.isShell(await this.app.vault.cachedRead(file))) { await this.open(file.path); return file; }
   const leaf = this.app.workspace.getLeavesOfType('markdown').find(l => l.view?.file?.path === file.path) || this.app.workspace.getLeaf('tab');
+  // 阅读栏会把进来时停在编辑模式的课堂笔记切到翻页阅读；这一次就是要写，先打招呼。
+  this.readingRail?.keepEditing(leaf, file.path);
   await leaf.setViewState({type: 'markdown', state: {file: file.path, mode: 'source', source: false}, active: true});
   await this.app.workspace.revealLeaf(leaf);
-  // 新建的笔记把光标放到「课堂记录」下面那一行，打开就能记。
   const editor = leaf.view?.editor;
-  if (created && editor) {
+  if (editor) {
     const at = editor.getValue().split('\n').findIndex(line => line === '## 课堂记录');
     if (at >= 0) { editor.setCursor({line: at + 1, ch: 0}); editor.focus?.(); }
   }
@@ -687,37 +700,6 @@ LOSWorkbench.prototype.openCurrentClassNote = async function (now = new Date()) 
   if (!pick) { new Notice('今天没有课'); return; }
   await this.openClassNote(pick.slot.course, now);
 };
-/**
- * 今天有课的每门课，在「下一步行动」里挂一条「总结笔记」任务（P2、一个番茄）。
- * 一天一次：启动时一次，过了午夜由每秒那一拍发现日期变了再来一次。
- * 按标签去重，删掉的任务也算建过——删了就是不要，不该第二天早上又冒出来。
- */
-LOSWorkbench.prototype.maybeSyncClassTasks = function () {
-  const today = day();
-  if (!this.app.workspace.layoutReady || this.classTasksDay === today) return;
-  this.classTasksDay = today;
-  this.run(() => this.syncClassTasks()).catch(() => { this.classTasksDay = ''; });
-};
-LOSWorkbench.prototype.syncClassTasks = async function (now = new Date()) {
-  const capture = this.app.plugins.getPlugin('l-os-capture');
-  if (!capture?.createTask || !capture.index) return 0;
-  const t = await this.timetable(now);
-  if (!t) return 0;
-  const key = day(now.getTime());
-  const all = await capture.index.all();
-  // 课表 frontmatter 里 no_notes 列出的课不记笔记，也就不挂总结任务。
-  const noted = CL.noteCourseIds(t);
-  let made = 0;
-  for (const {course} of CN.todayCourses(todayAgenda(t.slots, now))) {
-    if (!noted.has(course.id)) continue;
-    if (all.some(task => CN.hasTaskTag(task, CN.taskTag(key, course.id)))) continue;
-    await capture.createTask(CN.taskSpec(course, key));
-    made++;
-  }
-  if (made) { await this.syncDailySummary(); await this.refresh(); }
-  return made;
-};
-
 /**
  * 课堂回顾的数据（见 class-ledger.js）。没有课表返回 null。
  * 页数取缓存；没量过、或者笔记改过的，排进队列在后台量，量完再刷新一次页面。

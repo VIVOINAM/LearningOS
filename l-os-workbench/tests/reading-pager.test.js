@@ -42,6 +42,44 @@ test("翻页前先重算边界，禁用时不重算", async () => {
   pager.on=false;await pager.flip(1);assert.equal(calls.length,2);
 });
 
+test("每一段各盯尺寸：公式排好之后长高，sizer 被 min-height 钉住也能重量页底", () => {
+  const observed=[], sections=[{},{}], sizer={children:sections}, scroller={querySelector:()=>sizer};
+  const pager=Object.create(P.Pager.prototype);
+  Object.assign(pager,{host:{querySelector:()=>scroller},observer:{observe:n=>observed.push(n),disconnect(){}},mutations:{observe(){},disconnect(){}}});
+  pager.observe();assert.deepEqual(observed,[scroller,sizer,...sections]);
+  sections.push({});pager.observe();
+  assert.equal(observed.length,5,"新渲染出来的段落补挂，已经在盯的不重复挂");
+});
+
+test("往回翻过来的一页放不下原来那么多：记下的下一页页首作废，不漏掉中间那一截", () => {
+  const pager=Object.create(P.Pager.prototype);
+  const g={sizer:{children:[],childNodes:[],ownerDocument:{createRange:()=>({detach(){}})},style:{setProperty(){}}},sizerTop:0,sizerHeight:5000,view:0,scroller:{scrollTop:0}};
+  Object.assign(pager,{on:true,cur:{y:0},aligned:false,own:null,forward:[{y:900}],geometry:()=>g,cutFrom:()=>700});
+  pager.paint();assert.equal(pager.end,700);assert.deepEqual(pager.forward,[]);
+  pager.forward=[{y:650}];pager.paint();
+  assert.equal(pager.end,650,"放得下更多时页底停在下一页页首");assert.equal(pager.forward.length,1);
+});
+
+test("重新排版后旧的下一页起点落在分式内部：丢弃历史，保留完整公式", () => {
+  const math={tagName:'MJX-CONTAINER',matches:()=>false,getBoundingClientRect:()=>({top:120,bottom:210,height:90})};
+  const g={sizer:{children:[math],style:{setProperty(){}}},sizerTop:0,sizerHeight:1000,height:600,view:0,scroller:{scrollTop:0}};
+  const pager=Object.create(P.Pager.prototype);
+  Object.assign(pager,{on:true,cur:{y:0},aligned:false,own:null,forward:[{y:160}],geometry:()=>g,cutFrom:()=>580});
+  pager.paint();
+  assert.equal(pager.end,580);
+  assert.deepEqual(pager.forward,[]);
+});
+
+test("返回旧页时，落入公式内部的锚点移到公式上沿", () => {
+  const math={tagName:'MJX-CONTAINER',matches:()=>false,getBoundingClientRect:()=>({top:120,bottom:210,height:90})};
+  const g={sizer:{children:[math]},sizerTop:0,height:600,top:20,scroller:{scrollTop:0}};
+  const pager=Object.create(P.Pager.prototype);
+  pager.anchor=(_,y)=>({y});
+  pager.place(g,{y:160});
+  assert.equal(pager.cur.y,120);
+  assert.equal(g.scroller.scrollTop,100);
+});
+
 test("短段落整块换页，超长表格行允许递归到内部内容", () => {
   const rect=(top,bottom)=>({top,bottom,height:bottom-top});
   const paragraph={tagName:'P',matches:()=>true,getBoundingClientRect:()=>rect(650,750)};
@@ -58,6 +96,7 @@ test("方向键、翻页键、空格各翻一页；带修饰键的不管", () =>
   assert.equal(P.keyDirection({ key: " " }), 1);
   assert.equal(P.keyDirection({ key: " ", shiftKey: true }), -1);
   assert.equal(P.keyDirection({ key: "ArrowLeft" }), -1);
+  assert.equal(P.keyDirection({ key: "ArrowUp" }), -1);
   assert.equal(P.keyDirection({ key: "PageUp" }), -1);
   assert.equal(P.keyDirection({ key: "ArrowRight", ctrlKey: true }), 0);
   assert.equal(P.keyDirection({ key: "ArrowLeft", altKey: true }), 0);

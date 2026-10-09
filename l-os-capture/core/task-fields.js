@@ -15,10 +15,11 @@ function edit(content, task, patch, id) {
   if(raw!==task.raw.replace(/\r$/,''))throw Error('任务已被其他视图修改；草稿已保留，请重新载入后合并');
   if(!/^\s*- \[[ xX]\] /.test(raw))throw Error('任务已删除');
   const before=fields(raw);if(before.invalid)throw Error('任务元数据损坏，请先检查原文');
-  const allowed=['next_action','details','estimated_pomodoros','budget_unit_minutes','project','category','priority_level','outcome','repeat','repeat_interval','duration_days','due_at','reminder_at','reminder_sent','tags','references','checklist'];
+  const allowed=['next_action','details','estimated_pomodoros','budget_unit_minutes','project','course','category','priority_level','outcome','repeat','repeat_interval','duration_days','due_at','reminder_at','reminder_sent','tags','references','checklist'];
   const meta={...before,schema:2,revision:before.revision+1};delete meta.id;
   for(const key of allowed)if(Object.hasOwn(patch,key))meta[key]=patch[key];
   if(meta.estimated_pomodoros!==null&&meta.estimated_pomodoros!==undefined&&(!Number.isInteger(meta.estimated_pomodoros)||meta.estimated_pomodoros<1||meta.estimated_pomodoros>99))throw Error('预计番茄数须为 1–99 的整数，或留空');
+  if(meta.course!==undefined&&meta.course!==''&&!/^\d{6}$/.test(String(meta.course)))throw Error('课程代码须为六位数字，或留空');
   if(!meta.budget_unit_minutes)meta.budget_unit_minutes=25;
   if(!Number.isInteger(meta.budget_unit_minutes)||meta.budget_unit_minutes<1||meta.budget_unit_minutes>180)throw Error('预算单位无效');
   for(const key of ['next_action','details','project'])if(meta[key]!==undefined)meta[key]=String(meta[key]).slice(0,key==='details'?10000:1000);

@@ -1,5 +1,5 @@
 "use strict";
-const test = require("node:test");
+const nodeTest = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -9,7 +9,10 @@ const CN = require("../class-notes");
 
 // 喂仓库里那篇真的课表：hidden_courses 去掉数学分析 I 之后，剩下有时间的是四门课。
 const VAULT = path.resolve(__dirname, "../../..");
-const REAL = fs.readFileSync(path.join(VAULT, "00 工作台/Polimi 2026-27 第一学期课表.md"), "utf8");
+const timetableFile = path.join(VAULT, "00 工作台/Polimi 2026-27 第一学期课表.md");
+const hasVault = fs.existsSync(timetableFile);
+const test = (name, fn) => nodeTest(name, { skip: hasVault ? false : "需要本地学习库课表" }, fn);
+const REAL = hasVault ? fs.readFileSync(timetableFile, "utf8") : "";
 const real = () => ({ path: "课表.md", ...TT.parseTimetable(REAL) });
 const withSkip = (ids) => {
   const t = real();

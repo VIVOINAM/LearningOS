@@ -237,6 +237,45 @@ test("本节题图：每张图带图注和引导语，当前那张是滚过的�
   assert.equal(M.itemMarkdown(sec.items[0]), "![反力线平行或穿过铰](_assets/02a.svg)\n\n下图 (a)(b) 都是 $v=3$ 却可动。");
 });
 
+test("编程课：没有图的小节跟代码；同组兄弟节借代码；题里的代码接在题面后", () => {
+  const doc = M.scan([
+    "## 8 · 对照",                                   // 0
+    "#### 8.1 回代 · 教学版",                         // 1
+    "来源 solve.m，下面是注释版。",                   // 2
+    "```matlab",                                      // 3
+    "x = A\\b;",                                      // 4
+    "```",                                            // 5
+    "#### 8.1 回代 · 最优版",                         // 6
+    "```matlab",                                      // 7
+    "x = U\\b;",                                      // 8
+    "```",                                            // 9
+    "#### 8.1 回代 · 差在哪",                         // 10
+    "只差一处。",                                     // 11
+    "### 2 · Exercise 1：回代",                       // 12
+    "**题目**：编写回代函数。",                       // 13
+    "",                                               // 14
+    "**官方写法**：外层倒着走。",                     // 15
+    "```matlab",                                      // 16
+    "for i = n:-1:1",                                 // 17
+    "```",                                            // 18
+    "$$",                                             // 19
+    "x_2 = 3",                                        // 20
+    "$$",                                             // 21
+  ].join("\n"));
+  const own = M.card(doc, 1, 4);
+  assert.equal(M.cardTitle(own), "本节代码");
+  assert.deepEqual(own.items.map((i) => [i.kind, i.line, i.lead]), [["code", 3, "来源 solve.m，下面是注释版。"]]);
+  assert.equal(M.itemMarkdown(own.items[0]), "来源 solve.m，下面是注释版。\n\n```matlab\nx = A\\b;\n```");
+  const diff = M.card(doc, 3, 11);
+  assert.deepEqual(diff.items.map((i) => i.line), [3, 7], "「差在哪」借教学版和最优版的代码");
+  assert.equal(diff.current, 1);
+  assert.equal(M.card(doc, 0, 0), null, "上级「8 · 对照」自己没有代码，不把小节的收上来");
+  const ex = M.card(doc, 4, 17);
+  assert.equal(M.cardTitle(ex), "本题");
+  assert.deepEqual(ex.items.map((i) => [i.kind, i.line]), [["text", 13], ["code", 16]], "$$ 公式不算代码");
+  assert.equal(ex.items[1].lead, "**官方写法**：外层倒着走。");
+});
+
 test("图的说明：alt 取来当图注，wiki 链接里的尺寸不算", () => {
   assert.equal(M.imageIn("![四种平衡状态](_assets/p31.png)").alt, "四种平衡状态");
   assert.equal(M.imageIn("![[例3.svg|400]]").alt, "");
@@ -312,4 +351,15 @@ test("钉住的内容：去空白、限长、标签截断", () => {
   assert.throws(() => M.pinValue("", ""));
   assert.throws(() => M.pinValue("a".repeat(20001), ""));
   assert.equal(M.pinValue("x", "长".repeat(100)).label.length, 80);
+});
+
+test("strongRole：段首带冒号或单独成段的加粗是标签，句中和带原文括号的是术语", () => {
+  const r = (lead, text, after, inItem = false) => M.strongRole({ lead, inItem, text, after });
+  assert.equal(r(true, "题目", "：图 10(a) 的三铰刚架"), "label");
+  assert.equal(r(true, "思路", ""), "label");
+  assert.equal(r(true, "两个单约束可以合成一个双约束。", " 两条反力线交于一点"), "label");
+  assert.equal(r(true, "刚性连接", "（杆件连续）：3。", true), "label");
+  assert.equal(r(true, "可变", "（labile）有两种等价说法"), "term");
+  assert.equal(r(false, "杆系", "（sistema di aste）"), "term");
+  assert.equal(r(false, "静定", "，必须同时满足", true), "term");
 });

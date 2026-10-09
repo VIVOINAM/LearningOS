@@ -262,7 +262,14 @@ class Pager {
     }
     if (this.win.MutationObserver) {
       // 虚拟渲染替换等高占位块时 sizer 尺寸不变，ResizeObserver 不会通知。
-      this.mutations = new this.win.MutationObserver(() => this.soon());
+      // 渲染器收走的段落不再盯（滚回来时 observe 重新挂上），免得换过几篇笔记，旧段落一直挂在观察表里。
+      this.mutations = new this.win.MutationObserver((records) => {
+        for (const record of records) {
+          if (record.target !== this.observed) continue;
+          for (const node of record.removedNodes) if (this.watched?.delete(node)) this.observer?.unobserve(node);
+        }
+        this.soon();
+      });
       this.cleanups.push(() => this.mutations.disconnect());
     }
     listen(this.host, "load", () => this.soon(), true);
@@ -339,17 +346,30 @@ class Pager {
   /**
    * 容器在 DOM 里就挂上，不等它量得出尺寸：在后台标签页里启用的翻页器（插件重载、开着几篇笔记）
    * 量不到东西，第一稿就一直没挂——切回这篇时没人通知它，整页停在上一次的剪裁里。
+   *
+   * 每一段（sizer 的直接子元素）也各盯着尺寸。实机：Obsidian 渲染完公式，隔 100ms 才把 MathJax 的样式表插进 head
+   * （finishRenderMath 的防抖），公式到那时才长到真实高度。sizer 的高被虚拟渲染器的 min-height 钉住，段落长高不改它的尺寸；
+   * 样式表也不是 sizer 里的 DOM 变化——只盯 sizer 时两边都不响，页底停在公式排好之前的位置，公式被拦腰剪掉、底下一片空白。
    */
   observe() {
     const scroller = this.host.querySelector(".markdown-reading-view .markdown-preview-view");
     const sizer = scroller?.querySelector(":scope > .markdown-preview-sizer");
-    if (!sizer || this.observed === sizer) return;
-    this.observer?.disconnect();
-    this.observer?.observe(scroller);
-    this.observer?.observe(sizer);
-    this.mutations?.disconnect();
-    this.mutations?.observe(sizer, { childList: true, subtree: true, characterData: true });
-    this.observed = sizer;
+    if (!sizer) return;
+    if (this.observed !== sizer) {
+      this.observer?.disconnect();
+      this.observer?.observe(scroller);
+      this.observer?.observe(sizer);
+      this.mutations?.disconnect();
+      this.mutations?.observe(sizer, { childList: true, subtree: true, characterData: true });
+      this.observed = sizer;
+      this.watched = new WeakSet();
+    }
+    if (!this.observer) return;
+    for (const section of sizer.children) {
+      if (this.watched.has(section)) continue;
+      this.watched.add(section);
+      this.observer.observe(section);
+    }
   }
 
   // ---- 量 ----
@@ -422,6 +442,11 @@ class Pager {
 
   /** 把页首放到页首线上。滚不到的（篇首）就停在滚得到的地方，那一页不算对齐。 */
   place(g, pos) {
+    // MathJax、字体或虚拟渲染改变排版后，旧锚的段内偏移可能落进公式或文字行。
+    const client = g.sizerTop + this.at(g, pos);
+    const unit = unitAt(g.sizer, client, this.win, g.height);
+    if (unit && client > unit.top + 1 && client < unit.bottom - 1)
+      pos = this.anchor(g, unit.top - g.sizerTop);
     const want = g.scroller.scrollTop + (g.sizerTop + this.at(g, pos)) - g.top;
     g.scroller.scrollTop = Math.max(0, want);
     this.own = g.scroller.scrollTop;
@@ -464,8 +489,17 @@ class Pager {
     }
     this.start = this.at(g, this.cur);
     let cut = this.cutFrom(g, Math.max(g.sizerTop + this.start, g.view));
+    // 往回翻过来的一页，下一页的页首早记下了。这一页现在放得下更多，页底停在它上面，两页不重叠；
+    // 放得下的更少（这一页的公式、图后来才长到真实高度），中间那一截哪一页都不在——记录作废，往后按新页底重新分。
     const next = this.forward.at(-1);
-    if (next) cut = Math.min(cut, g.sizerTop + this.at(g, next));
+    if (next) {
+      const nextTop = g.sizerTop + this.at(g, next);
+      const unit = unitAt(g.sizer, nextTop, this.win, g.height);
+      // 缓存边界落入重新排版的公式时，不得用它覆盖刚算出的安全页底。
+      if (cut < nextTop - 1 || nextTop <= g.sizerTop + this.start + 1 ||
+          (unit && nextTop > unit.top + 1 && nextTop < unit.bottom - 1)) this.forward = [];
+      else cut = Math.min(cut, nextTop);
+    }
     this.end = cut - g.sizerTop;
     const top = Math.max(0, this.start), bottom = Math.max(0, g.sizerHeight - this.end);
     g.sizer.style.setProperty("clip-path", `inset(${top.toFixed(1)}px -100vw ${bottom.toFixed(1)}px -100vw)`);
