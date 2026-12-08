@@ -6,8 +6,7 @@
   "scripts": {
     "test": "node tools/test.js",
     "test:node": "node tools/test.js",
-    "test:workspace": "node tools/workspace-check.cjs",
-    "test:list": "node tools/workspace-check.cjs --list",
+    "test:list": "node tools/test.js --list",
     "check": "node tools/check.js",
     "build": "node tools/build.js",
     "smoke": "node tools/smoke.js",

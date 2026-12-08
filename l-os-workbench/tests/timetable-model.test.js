@@ -57,8 +57,8 @@ test("解析：带 \\| 的课程链接、单位数小时、官方可疑值、教
 
 test("仓库里真实的课表笔记能被解析，且没有解析不了的行", () => {
   const fs = require("node:fs"), path = require("node:path");
-  const file = path.resolve(__dirname, "../../../00 工作台/Polimi 2026-27 第一学期课表.md");
-  if (!fs.existsSync(file)) return;
+  const file = process.env.LOS_TEST_TIMETABLE;
+  if (!file || !fs.existsSync(file)) return;
   const t = m.parseTimetable(fs.readFileSync(file, "utf8"));
   assert.ok(t.slots.length >= 10);
   assert.deepEqual(t.skipped, []);

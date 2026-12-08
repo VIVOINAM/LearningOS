@@ -61,7 +61,7 @@ node tools/verify.js --plugin l-os-recall  # 只验证一个插件
 node tools/build.js --stage                # 构建到 dist/plugins
 ```
 
-独立克隆源码时，测试会明确跳过需要本地课表、课堂笔记、题库和教材的检查；在完整学习库中运行时仍全部执行。
+独立克隆源码时，测试会跳过需要本地课表、课堂笔记、题库和教材的检查。可通过 `LOS_TEST_TIMETABLE` 指定本地课表文件，运行使用该课表的回归检查。
 
 视觉验证使用 Playwright + Edge，可通过 `PLAYWRIGHT_PATH` 指定模块路径；输出位于仓库外的 `workbench-checks/`。
 

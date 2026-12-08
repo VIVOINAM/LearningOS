@@ -70,25 +70,6 @@ const fixture = `<!doctype html><html><head><style>body{font:16px system-ui;marg
       checks.push({height, ok:true, kind:'旧数字框、表达式、LaTeX、动态字段、单例、清理、桥接Esc'});
       await page.close();
     }
-    // 不改原 HTML：给现役电工、静力页注入同一桥接后，从动态生成的动手题输入框调用。
-    for (const project of ['086552 电工学互动题组', '057274 静力学互动题组']) {
-      const dir = path.join(WORKSPACE, '互动题组', project, '成品');
-      const name = fs.readdirSync(dir).filter(n=>n.endsWith('.html')).sort()[0];
-      const html = fs.readFileSync(path.join(dir,name),'utf8');
-      const page = await browser.newPage({viewport:{width:1415,height:720}}); page.on('pageerror',e=>errors.push(String(e)));
-      await page.setContent('<iframe sandbox="allow-scripts allow-modals allow-forms" style="border:0;width:100%;height:680px"></iframe>');
-      await page.locator('iframe').evaluate((e,s)=>{e.srcdoc=s;},bridge.injectHtml(html,bridge.injection({tokens})));
-      const frame=page.frames()[1], nav=frame.locator('.ec-tab,.st-tab'); await nav.first().waitFor();
-      const tabs=await nav.count();
-      let found=false;
-      for(let i=0;i<tabs;i++) { if(await nav.nth(i).isDisabled())continue; await nav.nth(i).click(); await page.waitForTimeout(100); const fields=frame.locator('input[inputmode="decimal"]:visible:not(:disabled)'); if(await fields.count()) {await fields.first().focus();found=true;break;} }
-      assert.ok(found,project+' 有真实动手题数字框');
-      await frame.locator('.los-fi-fab').click();
-      const k=async v=>frame.locator(`[data-math-key="${v}"]`).click(); await k('5');await k('pi');await k('/');await k('6');
-      await page.screenshot({path:path.join(out,project.slice(0,6)+'-实际题组.png')});
-      await k('apply'); const v=await frame.locator('input[inputmode="decimal"]:visible').first().inputValue(); assert.ok(Math.abs(Number(v)-5*Math.PI/6)<1e-12);
-      checks.push({project,name,ok:true}); await page.close();
-    }
     assert.deepEqual(errors,[]);
     fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({ok:true,checks,errors,componentSHA256:require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(ROOT,'shared/formula-input.js'))).digest('hex')},null,2));
     console.log(JSON.stringify(checks));

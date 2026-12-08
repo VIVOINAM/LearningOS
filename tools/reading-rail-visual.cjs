@@ -7,7 +7,7 @@
  * 两种模式各起一遍：编辑模式用一个 .cm-scroller 加一个假的 EditorView（posAtDOM / lineAt），
  * 阅读模式用 post processor 留下的 section 信息。getScroll / applyScroll 按「data-line 的块在屏幕顶上」
  * 换算行号，和 Obsidian 两种模式的约定一样按行计。
- * 截图写到仓库旁边的 workbench-checks/reading-rail（和 smoke-visual、check-note-pages 同一个上级目录）。
+ * 截图写到仓库旁边的 workbench-checks/reading-rail。
  */
 const fs = require("node:fs"), path = require("node:path"), assert = require("node:assert/strict");
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");

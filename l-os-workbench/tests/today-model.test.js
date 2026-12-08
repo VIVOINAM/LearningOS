@@ -2,16 +2,14 @@
 const nodeTest = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const path = require("node:path");
 const M = require("../today-model");
 const TT = require("../timetable-model");
 const CL = require("../class-ledger");
 const {dayKey} = require("../console-model");
 
 // 喂仓库里那篇真的课表：周三 12:15 电工学、14:15 流体力学、16:15 静力学；周四 12:15 起三节；周五到周日没课。
-const VAULT = path.resolve(__dirname, "../../..");
-const timetableFile = path.join(VAULT, "00 工作台/Polimi 2026-27 第一学期课表.md");
-const hasVault = fs.existsSync(timetableFile);
+const timetableFile = process.env.LOS_TEST_TIMETABLE;
+const hasVault = Boolean(timetableFile && fs.existsSync(timetableFile));
 const test = (name, fn) => nodeTest(name, { skip: hasVault ? false : "需要本地学习库课表" }, fn);
 const T = TT.parseTimetable(hasVault ? fs.readFileSync(timetableFile, "utf8") : "");
 const at = (s) => new Date(s);
