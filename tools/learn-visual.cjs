@@ -51,6 +51,14 @@ module.exports=async function learnChecks(page,out){
     console.log(`学习页总览可读性：最难的一处 ${worst.name} = ${worst.value.toFixed(2)}`);
   }
 
+  // ---- 7.11.0 知识地图并进学习：侧栏没有这一项；总览右上角「知识地图 ›」进去是学习底下的二级页，「← 学习」回总览 ----
+  assert.equal(await page.locator('.os-nav-button',{hasText:'知识地图'}).count(),0,'知识地图不占侧栏');
+  await page.locator('.os-learn-bar .os-learn-map').click();await page.waitForTimeout(80);
+  assert.deepEqual(await page.evaluate(()=>[v.tab,v.mapState.course,document.querySelector('.os-nav-button.is-active .os-nav-label')?.textContent,v.returnEl.hidden,v.returnEl.textContent]),['knowledge','','学习',false,'← 学习'],'总览进地图：全部课程、左栏亮学习、页头「← 学习」');
+  await page.screenshot({path:path.join(out,'learn-map-from-overview-light-1440.png')});
+  await page.locator('.os-course-return').click();await page.waitForTimeout(80);
+  assert.deepEqual(await page.evaluate(()=>[v.tab,v.learnState.course]),['courses',''],'「← 学习」回到总览');
+
   // ---- 课程主页：五块 ----
   await statics.click();await page.waitForTimeout(60);
   assert.equal(await page.evaluate(()=>[v.tab,v.learnState.course,v.plugin.data.learnCourse].join()),'courses,057274,057274');
@@ -65,6 +73,11 @@ module.exports=async function learnChecks(page,out){
   assert.match(await page.locator('.os-learn-facts').innerText(),/考试 .* 还有 9 天/);
   const home=await page.locator('.os-learn-id').innerText();
   assert.match(home,/057274 · 第 1 学期 · 10 学分 · Bruggi Matteo/,home);
+  // 课程主页右上角「知识地图 ›」：开这门课的地图，「← 课名」回课程主页。
+  await page.locator('.os-learn-bar .os-learn-map').click();await page.waitForTimeout(80);
+  assert.deepEqual(await page.evaluate(()=>[v.tab,v.mapState.course,v.returnEl.textContent]),['knowledge','057274','← 静力学与结构力学']);
+  await page.locator('.os-course-return').click();await page.waitForTimeout(80);
+  assert.deepEqual(await page.evaluate(()=>[v.tab,v.learnState.course]),['courses','057274']);
 
   // 后台刷新（库里别的文件改了）：内容没变就不重画，节点还是原来那些；手动刷新照样重画。
   {
@@ -239,6 +252,12 @@ module.exports=async function learnChecks(page,out){
   assert.match(await page.locator('.os-shelf-scroll').innerText(),/f1/,'搜索时插图目录照样找得到');
   await page.getByLabel('搜索全库 PDF（文件名或文件夹）',{exact:true}).fill('');await page.waitForTimeout(160);
   await page.screenshot({path:path.join(out,'shelf-overview-light-1440.png')});
+  // 书架右上角也有「知识地图 ›」（7.11.0）：选着静力学就开静力学的地图，「← 书架」回书架、还停在静力学。
+  await page.locator('.os-shelf-scroll .os-learn-folder').filter({hasText:'静力学与结构力学'}).click();await page.waitForTimeout(80);
+  await page.locator('.os-learn-bar .os-learn-map').click();await page.waitForTimeout(80);
+  assert.deepEqual(await page.evaluate(()=>[v.tab,v.mapState.course,v.returnEl.textContent]),['knowledge','057274','← 书架']);
+  await page.locator('.os-course-return').click();await page.waitForTimeout(80);
+  assert.deepEqual(await page.evaluate(()=>[v.tab,v.shelfState.course]),['books','057274'],'「← 书架」回书架、停在那门课');
   await page.evaluate(()=>{const p=v.plugin,files=p.app.vault.getFiles();for(const f of learnIndex)files.splice(files.indexOf(f),1);markdownModule.renderMarkdown=learnShelfOld.render;p.open=learnShelfOld.open;p.openTextbook=learnShelfOld.openTextbook;});
   // 旧的「待解疑问」分段：落到书架
   await page.evaluate(()=>v.setTab('questions'));

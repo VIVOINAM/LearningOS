@@ -1,6 +1,6 @@
 // 图文卡检查：node tools/check-visual-cards.cjs（工作目录 08 插件开发）。
 // 逐组卡查：有图、有一句话且不超长、图文件在、SVG 合规（尺寸、只用 vc-* 类、不写死颜色、没有脚本和外链）、
-// 出处链到的笔记和小节真的存在。有问题列出来并以 1 退出；CARDS="<文件名片段>" 只查匹配的卡组。
+// 出处链到的笔记和小节真的存在、参考里的外链是 https；没写参考只提醒。有问题列出来并以 1 退出；CARDS="<文件名片段>" 只查匹配的卡组。
 const fs = require('node:fs'), path = require('node:path');
 const VC = require('../l-os-workbench/visual-cards.js');
 
@@ -62,6 +62,7 @@ function checkSvg(file) {
 
 const decks = walk(ROOT).filter(p => VC.isDeckFile({path: rel(p), extension: path.extname(p).slice(1)}) && (!only || p.includes(only)));
 let problems = 0, cards = 0;
+const noRefs = [];   // 缺参考：7.7.2 起新卡要写，旧卡组只提醒、不算问题
 const report = (where, msg) => { problems++; console.log(`  ✗ ${where}：${msg}`); };
 for (const file of decks) {
   const text = fs.readFileSync(file, 'utf8'), fm = frontmatter(text), deckPath = rel(file);
@@ -83,6 +84,8 @@ for (const file of decks) {
       if (!card.image.alt) report(where, '图没有说明文字（![这里](…)）');
     }
     if (!card.source) report(where, card.sourceText ? '出处要写成 [[笔记#小节|显示]]' : '缺出处');
+    for (const ref of card.refs) for (const m of ref.matchAll(/\]\((https?:[^)\s]*)\)/g)) if (!/^https:\/\/[^/\s]+\.[^/\s]+/.test(m[1])) report(where, `参考里的链接要用 https：${m[1]}`);
+    if (!card.refs.length) noRefs.push(where);
     else sources.push([where, card.source]);
   });
   for (const [where, src] of sources.filter(Boolean)) {
@@ -92,6 +95,7 @@ for (const file of decks) {
     if (heading && !headingsOf(note).has(heading)) report(where, `出处小节不存在：${target}#${heading}`);
   }
 }
+if (noRefs.length) console.log(`\n提醒：${noRefs.length} 张卡没写「参考：」（新卡要写借鉴的教材和图号）`);
 if (!decks.length) console.log(only ? `没有匹配「${only}」的卡组` : `还没有卡组（${VC.ROOT}）`);
 console.log(problems ? `\n${problems} 个问题（${decks.length} 组 ${cards} 张卡）` : `\n通过：${decks.length} 组 ${cards} 张卡`);
 process.exitCode = problems ? 1 : 0;

@@ -79,6 +79,15 @@ test("渲染保留版本锚点与模块名", () => {
   assert.equal((out.match(/<!-- l-os-version:6\.0\.0 -->/g) || []).length, 1);
 });
 
+test("原样保留历史细节，Study Hub 前史独立于 L-OS 版本解析", () => {
+  const history = "## Study Hub 前史（L-OS 1.0 之前）\n\n### v1.0 — 首版\n\n1. 旧版记录";
+  const full = `${SAMPLE}\n#### 验收\n\n补充原文\n\n<!-- study-hub-history -->\n\n${history}\n`;
+  assert.deepEqual(versions(full), ["6.0.0", "5.6.5"]);
+  assert.deepEqual(releaseFor(full, "5.6.5").sections[0].bullets, ["旧版本条目"]);
+  assert.match(render(full), /#### 验收\n\n补充原文/);
+  assert.ok(render(full).endsWith(`${history}\n`));
+});
+
 test("模块名与插件 id 双向对应", () => {
   assert.equal(idFor("工作台"), "l-os-workbench");
   assert.equal(labelFor("l-os-study"), "学习");

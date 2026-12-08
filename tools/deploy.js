@@ -38,7 +38,7 @@ if (!fs.existsSync(SOURCE_ROOT)) {
   if (!process.exitCode) {
     RETIRED.migrateData(TARGET_ROOT, PLUGINS);
     const stale = RETIRED.leftovers(TARGET_ROOT);
-    if (stale.length) console.warn(`[提示] 仍在 plugins 目录中的旧插件：${stale.join(", ")}（数据已迁到 l-os-*；确认 Obsidian 退出后再删除）`);
+    if (stale.length) console.warn(`[提示] 仍在 plugins 目录中的旧插件：${stale.join(", ")}（核对旧数据归档后，退出 Obsidian 再清理）`);
     let list = [];
     try {
       const parsed = JSON.parse(fs.readFileSync(COMMUNITY, "utf8"));

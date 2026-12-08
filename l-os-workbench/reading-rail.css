@@ -10,23 +10,24 @@
    正文那一块永远是 doc，不用跟着每种摆法改列号。 */
 
 .workspace-leaf-content[data-type="markdown"] .view-content.lr-host {
-  --lr-measure: 760px;
+  --lr-measure: 900px;
   display: grid !important;
-  grid-template-areas: "nav doc";
+  grid-template-areas: "nav controls" "nav doc";
   grid-template-columns: var(--lr-width, 340px) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   position: relative;
   overflow: hidden;
 }
 .workspace-leaf-content[data-type="markdown"] .view-content.lr-host.lr-three {
-  grid-template-areas: "nav doc fig";
+  grid-template-areas: "nav controls controls" "nav doc fig";
   grid-template-columns: var(--lr-nav, 260px) minmax(0, 1fr) var(--lr-fig, 380px);
 }
 .workspace-leaf-content[data-type="markdown"] .view-content.lr-host.lr-collapsed,
-.workspace-leaf-content[data-type="markdown"] .view-content.lr-host.lr-compact { grid-template-areas: "doc"; grid-template-columns: minmax(0, 1fr); }
-.lr-host > :not(.lr-rail, .lr-side, .lr-reopen, .lr-pin-float) { grid-area: doc; min-width: 0; min-height: 0; }
-/* 库里关了「可读行宽」，这里单独给课堂笔记一个行宽：中文一行 40 字上下，两种模式同一个宽度。 */
+.workspace-leaf-content[data-type="markdown"] .view-content.lr-host.lr-compact { grid-template-areas: "controls" "doc"; grid-template-columns: minmax(0, 1fr); }
+.lr-host > :not(.lr-rail, .lr-side, .lr-reopen, .lr-pin-float, .lr-contrast-bar) { grid-area: doc; min-width: 0; min-height: 0; }
+/* 目录打开时正文靠近目录，宽窗口下仍限制行宽。 */
 .lr-host :is(.markdown-preview-sizer, .cm-sizer) { max-width: var(--lr-measure) !important; margin-inline: auto !important; }
+.lr-host:not(.lr-collapsed):not(.lr-compact):not(.lr-three) :is(.markdown-preview-sizer, .cm-sizer) { margin-inline: 32px auto !important; }
 .lr-host .markdown-preview-view img { max-width: 100%; height: auto; }
 .lr-host .markdown-preview-view :is(table, pre, .math-block) { max-width: 100%; overflow-x: auto; }
 /* 工作台给每篇笔记挂的「返回工作台」浮钮压在题图栏的右下角；状态栏里有同一个入口。 */
@@ -50,6 +51,7 @@
 }
 .lr-card[hidden], .lr-hint[hidden], .lr-card-note[hidden], .lr-empty[hidden],
 .lr-card-body[hidden], .lr-card-tools[hidden], .lr-host .lr-reopen[hidden], .lr-host .lr-pin-float[hidden] { display: none !important; }
+.lr-host .lr-icon[hidden] { display: none !important; }
 
 /* 一列时目录这一块只占它要的高度，放不下再自己滚；题图卡跟在它下面。 */
 .lr-toc { display: flex; flex-direction: column; gap: 12px; flex: 0 1 auto; min-height: 0; }
@@ -322,3 +324,43 @@ body.lr-immersive .lr-host { --lr-measure: 780px; }
 @media (prefers-reduced-motion: reduce) {
   :is(.lr-rail, .lr-side) .is-entering, .lr-host .lr-pin-float, .lr-host.lr-compact > .lr-rail { animation: none; }
 }
+
+/* 对照按需打开；普通阅读不为右栏预留宽度。 */
+.lr-host > .lr-contrast-bar { grid-area: controls; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 6px 16px; }
+.lr-host:is(.lr-collapsed, .lr-compact) > .lr-contrast-bar { padding-left: 52px; }
+.lr-host .lr-contrast { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 999px; }
+.lr-host:not(.lr-contrast-open) > .lr-side { display: none !important; }
+.lr-host.lr-contrast-open:not(.lr-three) > .lr-side { display: flex !important; position: absolute; z-index: 10; right: 12px; top: 52px; bottom: 12px; width: min(420px, calc(100% - 24px)); padding: 0; border-radius: 14px; background: var(--os-paper); box-shadow: var(--os-glass-edge), 0 12px 36px #0003; }
+.lr-host.lr-contrast-open.lr-collapsed > .lr-side { display: flex !important; }
+.workspace-leaf-content[data-type="markdown"] .view-content.lr-host.lr-three.lr-collapsed.lr-contrast-open {
+  grid-template-areas: "controls controls" "doc fig";
+  grid-template-columns: minmax(0, 1fr) var(--lr-fig, 380px);
+}
+.lr-host.lr-contrast-open .lr-side .lr-card { flex: 1; height: 100%; max-height: none; margin: 0; }
+/* 常规对照位于目录下方，完全留在左栏；目录与题图分别滚动。 */
+.lr-host.lr-contrast-in-rail > .lr-rail { overflow: hidden; }
+.lr-host.lr-contrast-in-rail .lr-rail > .lr-side { flex: 1 1 0; min-height: 0; padding: 0; }
+.lr-host.lr-contrast-in-rail .lr-rail > .lr-side > .lr-resizer { display: none; }
+.lr-host.lr-contrast-in-rail .lr-toc { flex: 0 1 auto; max-height: 45%; }
+.lr-choices { display: flex; gap: 5px; overflow-x: auto; flex: none; }
+.lr-choice { white-space: nowrap; font-size: 12px; border-radius: 999px; }
+.lr-choice[aria-pressed="true"] { color: var(--os-accent); }
+.lr-stem-details { padding: 4px; }
+.lr-stem-details summary { cursor: pointer; color: var(--os-accent); font-weight: 600; }
+.lr-stem-details .lr-stem { margin-top: 8px; }
+.lr-host .lr-page-choices { min-width: 0; max-width: 70%; display: flex; gap: 4px; overflow-x: auto; }
+.lr-page-choices:empty { display: none; }
+.lr-host .markdown-preview-view button.lr-figure-ref { display: inline; width: auto; height: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; line-height: inherit; color: var(--os-accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.lr-card-body.is-zoomed .lr-fig-image img { width: calc(100% * var(--lr-zoom, 1)); max-width: none; max-height: none; cursor: grab; }
+.lr-card-body.is-zoomed .lr-fig-image img:active { cursor: grabbing; }
+/* 窄窗口的持续对照使用上下分屏，正文和参考各自滚动。 */
+.workspace-leaf-content[data-type="markdown"] .view-content.lr-host.lr-contrast-open.lr-contrast-split:not(.lr-three) {
+  grid-template-areas: "controls" "doc" "fig";
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) minmax(150px, 38%);
+}
+.lr-host.lr-contrast-open.lr-contrast-split:not(.lr-three) > .lr-side {
+  position: relative; grid-area: fig; inset: auto; width: auto; z-index: 2;
+  padding: 6px 12px; border-radius: 0; box-shadow: none;
+}
+.lr-host.lr-contrast-open.lr-contrast-split:not(.lr-three) > .lr-rail { display: none !important; }

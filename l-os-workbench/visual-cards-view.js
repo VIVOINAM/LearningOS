@@ -5,6 +5,8 @@ const VC = require('./visual-cards');
 
 // 图文卡页（7.7.1）：默认随机两张，「换两张」再抽；左栏「全部图文卡」按课程列，一门课一叠，不写日期。
 // 正面一张图一句话，点一下翻到背面。
+// 7.7.3：两张卡正好铺满右侧；按课程看时一页两张，滚轮 / 方向键一下翻一页（不连续滚动），
+// 翻页有滑入、居中页码和顶上的页码条，翻到头整组弹一下。
 // 图是 agent 用 tools/visual-cards/svgkit.py 画的 SVG，按 vc-* 类名上色；这里把它读进来内联，
 // 颜色跟着工作台的深浅主题走——当 <img> 放就只能是画死的那一套颜色。
 
@@ -54,7 +56,9 @@ function inline(root, text) {
 async function renderVisualCards(view) {
   const p = view.plugin, app = p.app, generation = view.generation;
   // course 为空是「随机两张」。draw 是这一轮抽到的两张卡的 key，不存盘：每次打开工作台换一组。
-  const state = view.cardState ||= {course: p.data.cardCourse || '', draw: [], flipped: new Set(), mobileDetail: false};
+  // pages：每门课看到第几页（从 0 起），只在这次打开工作台里记着。
+  const state = view.cardState ||= {course: p.data.cardCourse || '', draw: [], flipped: new Set(), mobileDetail: false, pages: {}};
+  state.pages ||= {};
   const alive = () => !view.closed && view.generation === generation;
   const svgCache = p.cardSvgCache ||= new Map();
   const panel = view.panel(view.content, '图文卡', '', 'os-fill os-vc-panel');
@@ -98,6 +102,20 @@ async function renderVisualCards(view) {
     return a;
   };
 
+  /** 参考一行：「参考：」+ 文字；[文字](https://…) 做成外链，在浏览器里打开。 */
+  function refLine(root, text) {
+    el(root, 'span', 'os-vc-ref-label', '参考：');
+    let at = 0, math = false;
+    for (const m of text.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g)) {
+      if (m.index > at) math = inline(root, text.slice(at, m.index)) || math;
+      const a = el(root, 'a', 'os-vc-src-link external-link', m[1]);
+      a.href = m[2]; a.target = '_blank'; a.rel = 'noopener';
+      a.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); window.open(m[2], '_blank'); });
+      at = m.index + m[0].length;
+    }
+    return inline(root, text.slice(at)) || math;
+  }
+
   /** meta：卡角上的小字。随机两张写课程名，按课程看时写编号。 */
   function renderCard(grid, card, meta) {
     const deck = card.deck, flipped = state.flipped.has(card.key);
@@ -129,12 +147,68 @@ async function renderVisualCards(view) {
     const back = el(node, 'div', 'os-vc-back'); back.append(tag());
     math = inline(el(back, 'p', 'os-vc-line is-small'), card.line) || math;
     for (const para of card.back) math = inline(el(back, 'p', 'os-vc-why'), para) || math;
+    for (const ref of card.refs || []) math = refLine(el(back, 'p', 'os-vc-ref'), ref) || math;
     const foot = el(back, 'p', 'os-vc-src');
     if (card.source) { foot.append('出处：'); link(foot, card.source.label, () => openSource(deck, card.source)); }
     else if (card.sourceText) foot.append(`出处：${card.sourceText}`);
     link(foot, '编辑', () => app.workspace.openLinkText(deck.path, '', 'tab'), 'os-vc-src-link os-vc-edit');
     return math;
   }
+
+  // 一页两张。paging 是当前这门课的翻页状态，draw() 里填，滚轮和按键读它。
+  const PAGE = 2;
+  let paging = null;
+
+  /** 居中闪一下的页码（或「已是最后一页」），提示这一下确实翻过去了。 */
+  function hud(text) {
+    for (const old of detail.querySelectorAll('.os-vc-hud')) old.remove();
+    const h = el(detail, 'div', 'os-vc-hud', text); h.setAttribute('aria-live', 'polite');
+    h.addEventListener('animationend', () => h.remove());
+  }
+
+  function turnTo(index, dir) {
+    if (!paging) return;
+    if (index < 0 || index >= paging.pages) {
+      const grid = detail.querySelector('.os-vc-grid');
+      if (grid) { grid.classList.remove('is-edge-top', 'is-edge-bottom'); void grid.offsetWidth; grid.classList.add(dir < 0 ? 'is-edge-top' : 'is-edge-bottom'); }
+      hud(dir < 0 ? '已是第一页' : '已是最后一页');
+      return;
+    }
+    if (index === paging.page) return;
+    state.pages[paging.code] = index;
+    state.enter = dir > 0 ? 'next' : 'prev';
+    draw();
+    hud(`${index + 1} / ${paging.pages}`);
+  }
+  const turn = dir => paging && turnTo(paging.page + dir, dir);
+
+  // 滚轮：攒够一格才翻，翻完到滚轮停下来之前不再翻——触控板的惯性滚动不会一口气翻好几页。
+  // 背面字多时在卡里自己滚，滚到头再翻页。
+  let wheelAcc = 0, wheelCool = false, wheelTimer = 0;
+  const coolDown = ms => { clearTimeout(wheelTimer); wheelTimer = setTimeout(() => { wheelCool = false; wheelAcc = 0; }, ms); };
+  detail.addEventListener('wheel', e => {
+    if (!paging || e.ctrlKey) return;
+    const dy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    const inner = e.target.closest?.('.os-vc-back');
+    if (inner && inner.scrollHeight > inner.clientHeight + 1) {
+      const top = inner.scrollTop <= 0, bottom = inner.scrollTop + inner.clientHeight >= inner.scrollHeight - 1;
+      if ((dy < 0 && !top) || (dy > 0 && !bottom)) return;
+    }
+    e.preventDefault();
+    if (wheelCool) { coolDown(180); return; }
+    wheelAcc += e.deltaMode === 1 ? dy * 40 : dy;
+    if (Math.abs(wheelAcc) < 40) return;
+    const dir = wheelAcc > 0 ? 1 : -1;
+    wheelAcc = 0; wheelCool = true; coolDown(420);
+    turn(dir);
+  }, {passive: false});
+  detail.addEventListener('keydown', e => {
+    if (!paging || e.altKey || e.ctrlKey || e.metaKey) return;
+    const dir = {PageDown: 1, ArrowDown: 1, ArrowRight: 1, PageUp: -1, ArrowUp: -1, ArrowLeft: -1}[e.key];
+    if (dir) { e.preventDefault(); turn(dir); }
+    else if (e.key === 'Home') { e.preventDefault(); turnTo(0, -1); }
+    else if (e.key === 'End') { e.preventDefault(); turnTo(paging.pages - 1, 1); }
+  });
 
   let courses = [];
   function draw() {
@@ -163,10 +237,17 @@ async function renderVisualCards(view) {
 
     detail.replaceChildren();
     detail.classList.toggle('is-random', !course);
+    paging = null;
     if (!all.length) { view.empty(detail, '还没有图文卡', '让 agent 从课堂笔记里提炼几张：一张图、一句话。'); return; }
     action(detail, '← 全部图文卡', () => { state.mobileDetail = false; panel.body.classList.remove('has-selection'); }, 'os-quiet os-vc-backlink');
     const head = el(detail, 'header', 'os-vc-head');
     const titles = el(head, 'div');
+    if (course) {
+      const pages = Math.max(1, Math.ceil(course.cards.length / PAGE));
+      const page = Math.min(Math.max(0, state.pages[course.code] || 0), pages - 1);
+      state.pages[course.code] = page;
+      paging = {code: course.code, page, pages};
+    }
     el(titles, 'p', 'os-vc-overline', course ? `全部图文卡 · ${course.cards.length} 张` : `从 ${all.length} 张里随机抽`);
     el(titles, 'h2', '', course ? course.title : '随机两张');
     const tools = el(head, 'div', 'os-vc-tools');
@@ -182,14 +263,33 @@ async function renderVisualCards(view) {
       qb.setAttribute('aria-pressed', String(!!p.data.cardQuiz));
     }, 'os-quiet');
     qb.setAttribute('aria-pressed', String(quiz)); qb.title = '只看图回想那句话；把鼠标移到字上可以偷看';
+    if (paging) {
+      const pager = el(tools, 'div', 'os-vc-pager');
+      const prev = action(pager, '‹', () => turn(-1), 'os-quiet os-vc-prev'); prev.setAttribute('aria-label', '上一页'); prev.title = '上一页（滚轮向上、↑、PageUp）';
+      el(pager, 'span', 'os-vc-pageno', `${paging.page + 1} / ${paging.pages}`);
+      const next = action(pager, '›', () => turn(1), 'os-quiet os-vc-next'); next.setAttribute('aria-label', '下一页'); next.title = '下一页（滚轮向下、↓、PageDown）';
+      prev.disabled = paging.page === 0; next.disabled = paging.page === paging.pages - 1;
+    }
     if (course) action(tools, '全部翻回', () => {
       for (const c of course.cards) state.flipped.delete(c.key);
       for (const n of detail.querySelectorAll('.os-vc-card.is-flipped')) n.classList.remove('is-flipped');
     }, 'os-quiet');
     detail.classList.toggle('is-quiz', quiz);
-    const grid = el(detail, 'div', 'os-vc-grid');
+    if (paging && paging.pages > 1) {
+      const bar = el(detail, 'div', 'os-vc-pages'); bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', '页码');
+      for (let i = 0; i < paging.pages; i++) {
+        const dot = el(bar, 'button', `os-vc-page-dot${i === paging.page ? ' is-active' : ''}`);
+        dot.type = 'button'; dot.setAttribute('role', 'tab'); dot.setAttribute('aria-label', `第 ${i + 1} 页`); dot.setAttribute('aria-selected', String(i === paging.page));
+        dot.addEventListener('click', () => turnTo(i, i > paging.page ? 1 : -1));
+      }
+    }
+    const grid = el(detail, 'div', `os-vc-grid${state.enter ? ` is-enter-${state.enter}` : ''}`);
+    state.enter = '';
     let math = false;
-    if (course) course.cards.forEach((c, i) => { math = renderCard(grid, c, {no: String(i + 1).padStart(2, '0')}) || math; });
+    if (course) {
+      const from = paging.page * PAGE;
+      course.cards.slice(from, from + PAGE).forEach((c, i) => { math = renderCard(grid, c, {no: String(from + i + 1).padStart(2, '0')}) || math; });
+    }
     else for (const k of state.draw) { const c = all.find(x => x.key === k); math = renderCard(grid, c, {course: c.deck.course}) || math; }
     if (math) Promise.resolve(finishRenderMath?.()).catch(() => {});
   }

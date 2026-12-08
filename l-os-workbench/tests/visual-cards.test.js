@@ -38,6 +38,18 @@ test('每个二级标题是一张卡：图、一句话、背面段落、出处',
   assert.equal(VC.lineLength('**剪力** $T$ 不跳'), 5);
 });
 
+test('参考单独成段：可以几段，wikilink 留显示文字，外链留给视图，不算进背面', () => {
+  const card = VC.parseDeck([
+    '## 力偶', '![x](_assets/a.svg)', '> 一句', '', '为什么。', '',
+    '出处：[[笔记#节|节]]', '',
+    '参考：Baker §4.5，[在线](https://engineeringstatics.org/a.html)；[[笔记#节|本库]]；[本地](b.md)；[坏链](javascript:alert(1))', '',
+    '**参考**：Hibbeler §4.6', '', '参考：',
+  ].join('\n'), {path: 'x/y.md'}).cards[0];
+  assert.deepEqual(card.back, ['为什么。']);
+  assert.deepEqual(card.refs, ['Baker §4.5，[在线](https://engineeringstatics.org/a.html)；本库；本地；坏链', 'Hibbeler §4.6']);
+  assert.deepEqual(VC.parseDeck('## a\n> 一句', {path: 'x/y.md'}).cards[0].refs, []);
+});
+
 test('图片路径相对卡组笔记解析；wikilink 交给 Obsidian', () => {
   assert.equal(VC.imagePath('a/b/c.md', {ref: '_assets/x.svg'}), 'a/b/_assets/x.svg');
   assert.equal(VC.imagePath('a/b/c.md', {ref: '../y/x.svg'}), 'a/y/x.svg');

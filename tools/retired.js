@@ -17,6 +17,7 @@
  *
  * 不按前缀对应的改名单独登记在 RENAMED：7.6 背景朗读从独立插件 background-reader
  * 并进锁步发版，改名 l-os-reader，文本和偏好照样跟着 data.json 搬。
+ * 旧 Study Hub 的项目看板与路径组件已退役。融合首页及仍供首页调用的组件独立安装。
  */
 
 const fs = require("node:fs");
@@ -28,8 +29,11 @@ const LEGACY_PREFIX = "codex-";
 // 新 ID -> 旧 ID。
 const RENAMED = { "l-os-reader": "background-reader" };
 const RENAMED_FROM = new Set(Object.values(RENAMED));
+const STUDY_HUB = new Set([
+  "extlink", "kanban-sync", "project-dashboard", "project-progress",
+]);
 
-const isRetired = (id) => typeof id === "string" && (id.startsWith(LEGACY_PREFIX) || RENAMED_FROM.has(id));
+const isRetired = (id) => typeof id === "string" && (id.startsWith(LEGACY_PREFIX) || RENAMED_FROM.has(id) || STUDY_HUB.has(id));
 const legacyOf = (id) => RENAMED[id] || LEGACY_PREFIX + id.slice(PREFIX.length);
 
 /** 旧目录的 data.json 复制到新目录。返回复制过的插件 ID。 */

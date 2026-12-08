@@ -25,6 +25,7 @@ function fakeElement(tag = "div") {
     setAttribute() {},
     getAttribute() { return null; },
     appendChild(child) { this.children.push(child); return child; },
+    append(...children) { this.children.push(...children); },
     insertBefore(child) { this.children.push(child); return child; },
     prepend(child) { this.children.unshift(child); return child; },
     replaceChildren() { this.children = []; },
@@ -53,6 +54,10 @@ global.document = {
   removeEventListener() {},
 };
 global.window = { setInterval: () => 0, clearInterval: () => {}, addEventListener() {}, dispatchEvent() {} };
+global.document.documentElement = fakeElement('html');
+global.addEventListener = () => {};
+global.removeEventListener = () => {};
+global.MutationObserver = class { observe() {} disconnect() {} };
 
 class MockFile {
   constructor(filePath, content = "") {
@@ -137,6 +142,7 @@ function makeApp(legacy) {
   const app = {
     vault,
     plugins: { plugins, getPlugin: (id) => plugins[id] || null },
+    scope: { keys: [], register(modifiers, key, func) { const entry = { modifiers, key, func }; this.keys.push(entry); return entry; }, unregister(entry) { this.keys.splice(this.keys.indexOf(entry), 1); } },
     workspace: {
       onLayoutReady: (fn) => fn(),
       on: () => ({}),
@@ -194,6 +200,15 @@ async function main() {
   await workbench.onload();
   await new Promise((resolve) => setTimeout(resolve, 20));
 
+  // 根 Scope 里 Esc 只能有一条：Scope.handleKey 碰到第一个指定了键的条目就返回，不看返回值，第二条永远叫不到
+  // （阅读栏和工作台曾各注册一条，工作台那条从没被叫到过，2026-11-04 在真 Obsidian 里测的）。
+  const escapes = app.scope.keys.filter((k) => k.key === "Escape");
+  assert.equal(escapes.length, 1, `根 Scope 里有 ${escapes.length} 条 Esc`);
+  workbench.readingRail.escape = () => true;
+  assert.equal(escapes[0].func(), false, "工作台没东西可收、阅读栏收了：吃掉这个键");
+  workbench.readingRail.escape = () => false;
+  assert.equal(escapes[0].func(), undefined, "都没东西可收：不吃这个键");
+
   assert.equal(workbench.focus, focus, "workbench should bind l-os-focus");
   assert.equal(workbench.study, study.engine, "workbench should bind l-os-study engine");
   assert.equal(workbench.data.timer.task, "", "timer proxy should read focus state");
@@ -206,7 +221,8 @@ async function main() {
   await view.onOpen();
   assert.ok(view.content && view.content.children.length > 0, "console view should render cards");
   view.tick();
-  for (const tab of ["today", "tasks", "study", "heatmap", "knowledge", "review"]) {
+  // 7.11.0：知识地图并进学习（tab 照旧能开），研读改叙事推演流，复习速刷接过六站。
+  for (const tab of ["today", "tasks", "study", "heatmap", "knowledge", "review", "notestudy", "studylab", "notereview"]) {
     view.tab = tab;
     await view.refresh();
     assert.ok(view.content.children.length > 0, `tab ${tab} should render`);

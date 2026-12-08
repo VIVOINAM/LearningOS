@@ -107,8 +107,11 @@ function unitAt(container, y, win, pageHeight = Infinity) {
     if (!straddles(r, y)) continue;
     // 短段落/提示框整体移到下一页；超长表格行必须允许按内部文字行续读。
     const block = child.matches?.("p, li, blockquote, .callout, .math-block, pre");
+    // 标题按整个框算：往里按字的行框量，线落在字下面的留白里就量不到（页底硬切在标题框里），
+    // 量到了也是字的上沿、不是框的上沿。两种情况断点都在标题框里，keepHeading 看不见它，
+    // 1280×800 夹具里「#### 连续立柱 GH 与 F 点连接」就这样一个人留在了页底。
     if ((isAtomic(child, win) && (r.height <= pageHeight || ATOMIC.has(child.tagName.toUpperCase()))) ||
-        (block && r.height <= pageHeight * 0.45)) return { top: r.top, bottom: r.bottom };
+        (block && r.height <= pageHeight * 0.45) || (isHeadingBox(child) && r.height <= pageHeight)) return { top: r.top, bottom: r.bottom };
     if (isInline(child, win)) return lineAt(container, y, win);
     // 往里找没找到不等于这里是空白：Obsidian 列表项里的圆点是一个 flex 的 span.list-bullet，
     // 和那一行字并排、同样跨线，里面却没有字。实机上第一页就是这样被拦腰切了一行。
@@ -142,9 +145,12 @@ function lineAt(container, y, win) {
 }
 
 const HEADING = /^H[1-6]$/;
+/** 标题本身的框：<h4>，或 Obsidian 包在外面的 div.el-h4。 */
+function isHeadingBox(node) {
+  return /(^|\s)el-h[1-6](\s|$)/.test(node.className || "") || HEADING.test(node.tagName || "");
+}
 function isHeading(node) {
-  if (/(^|\s)el-h[1-6](\s|$)/.test(node.className || "")) return true;
-  return HEADING.test(node.tagName) || HEADING.test(node.firstElementChild?.tagName || "");
+  return isHeadingBox(node) || HEADING.test(node.firstElementChild?.tagName || "");
 }
 
 /**
@@ -391,6 +397,13 @@ class Pager {
     const zr = sizer.getBoundingClientRect();
     return { scroller, sizer, view: sr.top, top, bottom, height: bottom - top, sizerTop: zr.top, sizerHeight: zr.height };
   }
+  /** 当前裁剪页在屏幕坐标中的边界；编辑和连续滚动模式无分页区间。 */
+  pageWindow() {
+    if (!this.on || !this.cur || this.jumping) return null;
+    const g = this.geometry();
+    if (!g) return null;
+    return { top: Math.max(g.view, g.sizerTop + this.start), bottom: Math.min(g.bottom, g.sizerTop + this.end), sizer: g.sizer };
+  }
   /** 从 y（屏幕坐标）起的这一页在哪断。 */
   cutFrom(g, y) {
     return keepHeading(g.sizer, pageCut(unitAt(g.sizer, g.bottom, this.win, g.height), y, g.bottom), y);
@@ -503,6 +516,7 @@ class Pager {
     this.end = cut - g.sizerTop;
     const top = Math.max(0, this.start), bottom = Math.max(0, g.sizerHeight - this.end);
     g.sizer.style.setProperty("clip-path", `inset(${top.toFixed(1)}px -100vw ${bottom.toFixed(1)}px -100vw)`);
+    this.options?.onPage?.();
   }
 
   next(g) {

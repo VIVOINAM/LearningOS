@@ -388,7 +388,7 @@ const STANDALONE = `<div class="os-root" style="height:100vh"><div class="os-app
 if (require.main === module) {
   (async () => {
     const { chromium } = require(process.env.PLAYWRIGHT_PATH ||
-      "C:/Users/longf/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright");
+      "playwright");
     const browser = await chromium.launch({ headless: true, channel: "msedge" });
     const page = await browser.newPage();
     await page.setViewportSize({ width: 1280, height: 860 });

@@ -38,7 +38,7 @@ function abstractLine(body) {
   const line = String(body || '').split(/\r?\n/).find(l => /^\s*(?:\*\*)?摘要(?:\*\*[。：:]|[。：:](?:\*\*)?)/.test(l));
   return line ? inlineText(line.replace(/^\s*(?:\*\*)?摘要[。：:]?(?:\*\*)?[。：:]?\s*/,'')) : '';
 }
-const CLOSING = /^##\s+(课后总结|总结|小结|本课小结|本节小结)\s*$/;
+const CLOSING = /^##\s+(课后巩固与总结|课后总结|总结|小结|本课小结|本节小结)\s*$/;
 const LEAD = /主线|一句话|核心|要点|概括/;
 const isProse = block => !/^\s*(?:[-*+]\s|[>|#!]|\d+[.)、]\s|```|\$\$|\[\^)/.test(block);
 const listText = block => block.split('\n').filter(l => /^\s*(?:[-*+]|\d+[.)、])\s/.test(l))
@@ -70,17 +70,17 @@ function closingSummary(body) {
   const lead = sections.find(s => LEAD.test(s.heading));
   return (lead && pick(lead.blocks)) || pick(sections[0].blocks);
 }
-// 目录卡上的「本节」：取正文一级小节；笔记只有「课堂记录 / 课后总结」两个大节时，改取课堂记录下的小节。
+// 目录卡上的「本节」：取正文一级小节；笔记只有「课前衔接与导入 / 课堂核心笔记 / 课后巩固与总结」（或旧版「课堂记录 / 课后总结」）等大节时，改取课堂核心笔记下的小节。
 // 导读、材料、速查、自测这类框架性小节不算内容。
-const FRAME = /^(课堂记录|课后总结|总结|小结|本课小结|本节小结|课前预习|预习)$/;
-const SETUP = /依据|材料与代码|在课程里的位置|在练什么|一条主线|分别讲了什么|今天讲了什么|摘要|阅读地图|课后总结|下次课|自测|速查|术语对照|来源与对照/;
+const FRAME = /^(课前衔接与导入|课堂核心笔记|课堂记录|课后巩固与总结|课后总结|总结|小结|本课小结|本节小结|课前预习|预习)$/;
+const SETUP = /依据|材料与代码|在课程里的位置|在练什么|一条主线|分别讲了什么|今天讲了什么|摘要|阅读地图|课后巩固与总结|课后总结|下次课|自测|速查|术语对照|来源与对照/;
 function noteTopics(body) {
   const heads = [...String(body || '').matchAll(/^(#{2,3})\s+(.+?)\s*#*\s*$/gm)].map(m => ({level:m[1].length,text:m[2]}));
   const clean = text => inlineText(text).replace(/[*`$]/g,'').replace(/^[\d.．]+\s*(?:[·.．、]\s*)?/,'')
     .replace(/\s*[（(][^）)]*[）)]\s*$/,'').trim();
   let picked = heads.filter(h => h.level === 2 && !FRAME.test(clean(h.text)));
   if (picked.length < 2) {
-    const record = heads.findIndex(h => h.level === 2 && clean(h.text) === '课堂记录');
+    const record = heads.findIndex(h => h.level === 2 && (clean(h.text) === '课堂核心笔记' || clean(h.text) === '课堂记录'));
     if (record >= 0) {
       const after = heads.slice(record+1);
       const stop = after.findIndex(h => h.level === 2);

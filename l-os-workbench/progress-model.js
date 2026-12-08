@@ -72,7 +72,8 @@ function latestFor(records = [], course) {
  */
 function conceptLevel(record) {
   const level = LEVELS.includes(record?.level) ? record.level : 'unknown';
-  const tested = level !== 'unknown' && record?.source === 'quiz' && (record.basis?.questions || []).length > 0;
+  // 测过：自测答过题，或练习页里练过题再自评（7.8.0）。手动标的不算。
+  const tested = level !== 'unknown' && (record?.source === 'quiz' ? (record.basis?.questions || []).length > 0 : record?.source === 'practice' && (record.basis?.attempted || 0) > 0);
   return {level, tested};
 }
 
@@ -158,12 +159,14 @@ function splitSections(markdown = '') {
  * 一段时间里做了什么：新学几个概念、几篇课堂笔记、首次作答几题。from / to 含两端。
  * attempts：[{at, first}]，只数首次作答。
  */
-function activity({conceptDates = [], noteDates = [], attempts = []}, from, to) {
+function activity({conceptDates = [], noteDates = [], attempts = [], practiceDays = {}}, from, to) {
   const inside = d => isDay(d) && d >= from && d <= to;
+  // 答题：自测的首次作答，加上练习页报的每日题数（7.8.0）。
+  const practiced = Object.entries(practiceDays || {}).reduce((n, [d, k]) => n + (inside(d) ? Number(k) || 0 : 0), 0);
   return {
     concepts: conceptDates.filter(inside).length,
     notes: noteDates.filter(inside).length,
-    answered: attempts.filter(a => a.first && inside(localDay(a.at))).length,
+    answered: attempts.filter(a => a.first && inside(localDay(a.at))).length + practiced,
   };
 }
 
@@ -182,13 +185,16 @@ function weekTrend(src, t) {
  * 下一步：按顺序挑第一件成立的。
  * 1. 有需巩固的概念 → 补最早讲的那个（地基先补）。
  * 2. 最近一期自测这门课没做完 → 做 / 继续。
+ * 2′ 练习页有错题 → 重做；有题型自评成「待练」→ 练它（只是没自评的不催）。
  * 3. 有到期复习 → 复习。
  * 4. 精简笔记之后又上了课 → 等 agent（不是按钮，自己做不了）。
  * 都不成立返回 null：没有就不硬造一个。
  */
-function nextStep({weak = [], quiz = null, due = 0, stale = 0} = {}) {
+function nextStep({weak = [], quiz = null, practice = null, due = 0, stale = 0} = {}) {
   if (weak.length) return {kind: 'review', label: `补强：${weak[0].title}`, concept: weak[0].id};
   if (quiz && !quiz.done) return {kind: 'quiz', label: quiz.answered ? `继续自测 ${quiz.answered}/${quiz.total}` : `做自测 · ${quiz.total} 题`};
+  if (practice?.wrong) return {kind: 'practice', label: `重做错题 ${practice.wrong}`, key: practice.wrongKey};
+  if (practice?.learn) return {kind: 'practice', label: `练：${practice.learn.title}`, key: practice.learn.key};
   if (due) return {kind: 'recall', label: `复习 ${due} 项`};
   if (stale) return {kind: 'stale', label: `${stale} 次课待收`};
   return null;
@@ -198,14 +204,16 @@ function nextStep({weak = [], quiz = null, due = 0, stale = 0} = {}) {
  * 一门课的进展。
  * graph：概念图谱或 null；records：全部掌握记录；notes：[{path, date}]；outcomes：这门课的精简笔记（带 date）；
  * attempts：这门课的首次作答；quiz：最近一期自测这门课的进度（course-home-model.quizProgress）；
+ * practice：这门课的练习页（practice-store.loadPractice 的 pages，带 progress）；practiceDays：这些页报的每日题数；
  * due：到期复习几项；staleGraph：还没整理进图谱的课堂笔记日期。
  */
-function courseProgress({graph = null, records = [], notes = [], outcomes = [], attempts = [], quiz = null, due = 0, staleGraph = [], today, term: t = null, course = ''} = {}) {
+function courseProgress({graph = null, records = [], notes = [], outcomes = [], attempts = [], quiz = null, practice = [], practiceDays = {}, due = 0, staleGraph = [], today, term: t = null, course = ''} = {}) {
   const latest = latestFor(records, course || graph?.course);
   const line = timeline(graph, latest);
   const learned = line.chapters.filter(ch => ch.id && (graph.chapters.find(c => c.id === ch.id)?.status === 'learned'));
   const noteDates = notes.map(n => n.date).filter(isDay);
-  const src = {conceptDates: line.concepts.map(c => c.taught), noteDates, attempts};
+  const src = {conceptDates: line.concepts.map(c => c.taught), noteDates, attempts, practiceDays};
+  const drill = practiceSummary(practice);
   const week = weekRange(today);
   const sorted = [...outcomes].map(o => ({...o, uncovered: uncovered(o.date, noteDates)})).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.updatedAt || 0) - (a.updatedAt || 0));
   const weak = line.concepts.filter(c => c.level === 'review').sort((a, b) => (a.taught || '9').localeCompare(b.taught || '9'));
@@ -222,10 +230,24 @@ function courseProgress({graph = null, records = [], notes = [], outcomes = [], 
     notes: [...notes].sort((a, b) => (b.date || '').localeCompare(a.date || '')),
     outcomes: sorted,
     staleGraph: [...staleGraph].filter(isDay).sort(),
-    quiz, due,
-    next: nextStep({weak, quiz, due, stale}),
-    active: !!graph || notes.length > 0 || outcomes.length > 0,
+    quiz, practice: drill, due,
+    next: nextStep({weak, quiz, practice: drill, due, stale}),
+    active: !!graph || notes.length > 0 || outcomes.length > 0 || !!drill,
   };
+}
+
+/**
+ * 一门课几个练习页加起来：练过几题、错题几道（错题最多的那页 wrongKey），第一个自评成「待练」的题型 learn。
+ * 没有一页报过进度返回 null。
+ */
+function practiceSummary(pages = []) {
+  const live = pages.filter(p => p?.progress);
+  if (!live.length) return null;
+  const sum = k => live.reduce((n, p) => n + (p.progress[k] || 0), 0);
+  const worst = [...live].sort((a, b) => b.progress.wrong - a.progress.wrong)[0];
+  let learn = null;
+  for (const p of live) { const u = (p.report?.units || []).find(u => u.level === 'learn'); if (u) { learn = {key: p.key, title: u.title}; break; } }
+  return {pages: live.length, attempted: sum('attempted'), total: sum('total'), wrong: sum('wrong'), wrongKey: worst.progress.wrong ? worst.key : '', learn};
 }
 
 /** 页头的学期条：几门课加总。 */
@@ -241,4 +263,4 @@ function overview(list = [], t = null, {records = 0} = {}) {
   };
 }
 
-module.exports = {LEVELS, LEVEL_LABEL, monday, addDays, localDay, short, term, weekRange, latestFor, conceptLevel, timeline, outcomeDate, uncovered, splitSections, activity, weekTrend, nextStep, courseProgress, overview};
+module.exports = {LEVELS, LEVEL_LABEL, monday, addDays, localDay, short, term, weekRange, latestFor, conceptLevel, timeline, outcomeDate, uncovered, splitSections, activity, weekTrend, nextStep, practiceSummary, courseProgress, overview};

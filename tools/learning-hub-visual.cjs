@@ -28,7 +28,9 @@ module.exports=async function hubChecks(page,out){
     const recall=v.owner('l-os-recall');window.hubQueue=[];recall.list=()=>hubQueue;recall.has=key=>hubQueue.some(c=>c.key===key);recall.add=async key=>hubQueue.push({key,path:key,due:0});recall.review=key=>{window.hubReview=key;};
     await v.showMap();
   },{fixtures});
-  assert.equal(await page.locator('.os-nav-button').filter({hasText:'知识地图'}).count(),1);
+  // 7.11.0 知识地图并进学习：侧栏没有它，进来时左栏亮的是「学习」。
+  assert.equal(await page.locator('.os-nav-button').filter({hasText:'知识地图'}).count(),0);
+  assert.equal(await page.locator('.os-nav-button.is-active .os-nav-label').innerText(),'学习');
   // ---- 课程首页：有图谱的课数概念，没有图谱的课说明原因；三篇都整理过，不出「未整理」 ----
   assert.equal(await page.locator('.os-map-course').count(),2);
   const statics=page.locator('.os-map-course').filter({hasText:'静力学与结构力学'});

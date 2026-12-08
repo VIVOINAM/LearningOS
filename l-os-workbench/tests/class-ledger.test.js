@@ -54,12 +54,46 @@ test("上一个 / 下一个上课日按有课的日子算：周六的上次是�
   assert.equal(L.classDay(t.slots, ids, "2026-09-14", -1), "");
 });
 
+test("毕业典礼停课：10-21 没有课堂待办，10-22 的上次回到 10-20，之后也不追欠账", () => {
+  const t = real(), ids = L.noteCourseIds(t);
+  assert.deepEqual(L.coursesOn(t.slots, ids, "2026-10-21"), []);
+  const note = () => ({ exists: false, shell: false, pages: null });
+  const cancelled = L.buildLedger({ timetable: t, today: "2026-10-21", note, since: "2026-09-22" });
+  assert.deepEqual(cancelled.today.rows, []);
+  assert.equal(cancelled.prev.key, "2026-10-20");
+  assert.equal(cancelled.next.key, "2026-10-22");
+  const nextDay = L.buildLedger({ timetable: t, today: "2026-10-22", note, since: "2026-09-22" });
+  assert.equal(nextDay.prev.key, "2026-10-20");
+  assert.equal(nextDay.today.rows.length, 3);
+  const later = L.buildLedger({ timetable: t, today: "2026-10-23", note, since: "2026-09-22" });
+  assert.ok(!later.backlog.some(row => row.key === "2026-10-21"));
+});
+
+test("Reading Week 与电工停课：课表、今日入口、前后课日和补笔记欠账统一跳过", () => {
+  const t = real(), ids = L.noteCourseIds(t);
+  for (const key of ['2026-10-29', '2026-11-02']) {
+    assert.deepEqual(L.coursesOn(t.slots, ids, key), []);
+    assert.deepEqual(TT.todayAgenda(t.slots, new Date(`${key}T09:00:00`)), []);
+    assert.equal(TT.weekView(t.slots, new Date(`${key}T12:00:00`)).days.find(d => d.key === key).items.length, 0);
+  }
+  assert.deepEqual(L.coursesOn(t.slots, ids, '2026-10-28').map(r => r.course.id), ['089257', '057274']);
+  assert.ok(L.coursesOn(t.slots, ids, '2026-11-04').some(r => r.course.id === '086552'));
+  assert.equal(TT.nextClass(t.slots, new Date('2026-10-28T11:00:00')).slot.course.id, '089257');
+  assert.equal(TT.nextClass(t.slots, new Date('2026-10-28T19:00:00')).key, '2026-11-03');
+  const ledger = L.buildLedger({timetable: t, today: '2026-11-03', since: '2026-09-22', note: () => ({exists: false})});
+  assert.equal(ledger.prev.key, '2026-10-28');
+  const later = L.buildLedger({timetable: t, today: '2026-11-04', since: '2026-09-22', note: () => ({exists: false})});
+  const pending = [...later.prev.rows, ...later.today.rows, ...later.next.rows, ...later.backlog];
+  assert.ok(!pending.some(r => ['2026-10-29', '2026-11-02'].includes(r.key)));
+  assert.ok(!pending.some(r => r.key === '2026-10-28' && r.course.id === '086552'));
+});
+
 test("空壳：只剩模板的笔记；自己写的一个字都算内容", () => {
   const course = { id: "060112", title: "化工过程计算" };
   const shell = CN.noteTemplate({ course, key: "2026-09-22", sessions: [{ start: "08:15", end: "10:15", room: "9.0.1" }], coursePath: "03 知识库/我的课程/2026-27/060112 化工过程计算.md" });
   assert.equal(L.isShell(shell), true);
   assert.equal(L.isShell(CN.noteTemplate({ course, key: "2026-09-22" })), true, "没有时段、没有课程主页的模板也是空壳");
-  assert.equal(L.isShell(shell.replace("## 课堂记录\n", "## 课堂记录\n\n质量守恒\n")), false);
+  assert.equal(L.isShell(shell.replace("## 课堂核心笔记\n", "## 课堂核心笔记\n\n质量守恒\n")), false);
   assert.equal(L.isShell(shell + "\n![[板书.png]]\n"), false);
   // 库里的空壳迟早会写满（原先当样本的 09-22 化工过程计算已补写），所以空壳只用上面的模板查；
   // 库里写满了的静力学不是空壳。

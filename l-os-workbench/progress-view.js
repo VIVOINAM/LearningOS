@@ -13,7 +13,9 @@ const CH = require('./course-home-model');
 const {masteryBar} = require('./course-home-view');
 const {dayKey} = require('./console-model');
 const P = require('./progress-model');
-const {fromProgress, toMap, toQuiz, toCourse} = require('./page-links');
+const {fromProgress, toMap, toQuiz, toPractice, toCourse} = require('./page-links');
+const PS = require('./practice-store');
+const PM = require('./practice-model');
 
 /**
  * 学习进展（学习进展重构方案 · 7.5.6）：全部课程的学期视角。
@@ -49,14 +51,18 @@ async function prepareProgress(view) {
   const {graphs, problems} = await KStore.loadGraphs(p, files);
   let records = [], masteryError = '';
   try { records = (await KStore.readMastery(p)).records || []; } catch (error) { masteryError = error.message; }
+  // 历次作答照旧读（「本周答 N 题」的历史）；最近一期题库只在周五自测开着时读。
   const weeks = QStore.quizWeeks(files), docs = new Map();
   for (const w of weeks) { try { docs.set(w, await QStore.readAnswers(p, w)); } catch (error) { console.error(error); } }
-  const week = weeks[0] || '';
+  const week = QStore.ENABLED ? weeks[0] || '' : '';
   let quiz = null;
   if (week) {
     try { const loaded = await QStore.loadQuiz(p, week, graphs); if (loaded?.quiz && !loaded.errors.length) quiz = loaded.quiz; }
     catch (error) { console.error(error); }
   }
+
+  let practice = {pages: [], days: {}};
+  try { practice = await PS.loadPractice(p); } catch (error) { console.error(error); }
 
   const cache = p.app.metadataCache, outcomes = [];
   for (const f of files) {
@@ -73,6 +79,7 @@ async function prepareProgress(view) {
   for (const g of graphs.values()) add(g.course, g.title);
   for (const f of notes) { const folder = f.path.split('/')[4] || '', id = folder.split(' ')[0]; if (/^\d{6}$/.test(id)) add(id, folder.slice(id.length).trim()); }
   for (const o of outcomes) add(o.course, o.course);
+  for (const x of practice.pages) add(x.course, x.project.replace(/^\d{6}\s*/, ''));
 
   const term = P.term(slots, today), cards = s.cards || [];
   const build = course => {
@@ -81,11 +88,13 @@ async function prepareProgress(view) {
     const mine = outcomes.filter(o => o.course === id);
     const attempts = [...docs.values()].flatMap(d => (d.attempts || []).filter(a => String(a.course) === id));
     const block = quiz?.courses?.find(b => String(b.course) === id);
+    const drills = practice.pages.filter(x => x.course === id);
     const paths = new Set([...own.map(n => n.path), ...mine.map(o => o.path)]);
     const dueKeys = cards.filter(k => paths.has(k.path || k.key) && k.due <= now).map(k => k.key || k.path);
     const staleGraph = graph ? G.staleNotes(graph, own.map(n => n.file)).map(f => own.find(n => n.file === f)?.date).filter(Boolean) : [];
     return {course, id, dueKeys, ...P.courseProgress({course: id, graph, records, notes: own, outcomes: mine, attempts,
-      quiz: block ? CH.quizProgress(block, docs.get(week)) : null, due: dueKeys.length, staleGraph, today, term})};
+      quiz: block ? CH.quizProgress(block, docs.get(week)) : null, practice: drills, practiceDays: PM.mergeDays(drills.map(x => x.report)),
+      due: dueKeys.length, staleGraph, today, term})};
   };
   const current = [...thisTerm, ...extra].map(build), next = later.map(build);
   const byId = new Map([...current, ...next].map(c => [c.id, c]));
@@ -104,12 +113,13 @@ async function prepareProgress(view) {
     overview.review ? `需巩固 ${overview.review}` : overview.noRecords && !masteryError ? '还没有自测记录' : '',
   ].filter(Boolean).join(' · ');
 
-  const watched = f => isSummaryNote(f) || /^03 知识库\/(知识地图|周五自测|学习成果)\//.test(f.path);
+  const watched = f => isSummaryNote(f) || /^03 知识库\/(知识地图|周五自测|学习成果|练习)\//.test(f.path);
   const signature = JSON.stringify([
     st.course, !!st.later, today, p.data.courseSemester, s.timetable?.path || '', catalog.map(c => c.id),
     files.filter(watched).map(f => [f.path, f.stat?.mtime, f.stat?.size]),
     outcomes.map(o => [o.path, o.updatedAt, o.date]),
     cards.map(k => [k.key || k.path, k.due <= now]), masteryError, problems.length,
+    practice.pages.map(x => [x.key, x.course, x.mtime]),
   ]);
   return {current, later: next, byId, outcomeByPath, term, week, quiz, overview, masteryError, problems, status, signature};
 }
@@ -182,13 +192,14 @@ function renderProgress(view, prep) {
   if (wanted) card.open(wanted);
 }
 
-/** 下一步：补强、自测、复习是按钮；「等 agent」只是一行字，自己做不了。 */
+/** 下一步：补强、自测、练习、复习是按钮；「等 agent」只是一行字，自己做不了。 */
 function nextAction(view, parent, c, prep, {primary = false} = {}) {
   const n = c.next;
   if (!n) { el(parent, 'span', 'os-progress-none', '—'); return null; }
   if (n.kind === 'stale') { el(parent, 'span', 'os-progress-wait', `${n.label} · 等 agent`); return null; }
   const run = n.kind === 'review' ? () => toMap(view, c.course, n.concept, fromProgress(c.course))
     : n.kind === 'quiz' ? () => toQuiz(view, c.course, prep.week, fromProgress(c.course))
+    : n.kind === 'practice' ? () => toPractice(view, n.key || '', fromProgress(c.course))
     : () => view.owner('l-os-recall')?.review(c.dueKeys[0]);
   return btn(parent, n.label, run, `${primary ? 'os-primary' : 'os-quiet'} os-progress-next`);
 }
@@ -309,6 +320,7 @@ function renderCourse(view, root, c, {prep, card}) {
   const week = weekText(c.week);
   el(facts, 'span', 'os-pill is-quiet', week ? `本周 ${week}` : '本周还没有新内容');
   if (c.quiz) el(facts, 'span', 'os-pill is-quiet', `${quizName(prep.week).trim()} ${c.quiz.answered}/${c.quiz.total}${c.quiz.done ? ` · 对 ${c.quiz.correct}/${c.quiz.scored}` : ''}`);
+  if (c.practice) el(facts, 'span', `os-pill ${c.practice.wrong ? 'is-warm' : 'is-quiet'}`, `练习 ${c.practice.attempted}/${c.practice.total}${c.practice.wrong ? ` · 错题 ${c.practice.wrong}` : ''}`);
   const go = el(head, 'div', 'os-progress-go');
   if (c.next) { el(go, 'span', 'os-card-label', '下一步'); nextAction(view, go, c, prep, {primary: true}); }
 

@@ -1,7 +1,7 @@
 "use strict";
 // 从工作台进课堂笔记（今日页「今天的课」、回顾页的账本、命令「打开今天的课堂笔记」）。
 // 原来一律进编辑模式，而翻页只在阅读模式里有——从工作台进课堂笔记从来不翻页。
-// 现在有内容的笔记翻页阅读打开；刚建的、只有模板的空壳进编辑模式，光标停在「课堂记录」下面。
+// 现在有内容的笔记翻页阅读打开；刚建的、只有模板的空壳进编辑模式，光标停在「课堂核心笔记」下面。
 const assert = require('node:assert/strict'), Module = require('node:module');
 const original = Module._load;
 Module._load = function (name) { if (name === 'obsidian') return {Plugin: class {}, ItemView: class {}, Modal: class {}, Notice: class {}, parseYaml: JSON.parse}; return original.apply(this, arguments); };
@@ -45,7 +45,7 @@ const W = require('../l-os-workbench/main'), CN = require('../l-os-workbench/cla
   assert.ok(files.has(path), '按模板建了笔记');
   assert.deepEqual(log, [['keep', path, 0], ['open', path, 'source']]);
   const lines = files.get(path).text.split('\n');
-  assert.deepEqual(leaves[0].cursor, {line: lines.indexOf('## 课堂记录') + 1, ch: 0}, '光标停在「课堂记录」下面');
+  assert.deepEqual(leaves[0].cursor, {line: lines.indexOf('## 课堂核心笔记') + 1, ch: 0}, '光标停在「课堂核心笔记」下面');
 
   // 2. 建过、还是空壳：没什么可读，照样进编辑模式；已经开着的那个标签页接着用。
   log.length = 0;
@@ -66,5 +66,5 @@ const W = require('../l-os-workbench/main'), CN = require('../l-os-workbench/cla
   await p.openClassNote(course, now);
   assert.equal(leaves.length, 1);
   assert.deepEqual(log, [['open', path, 'preview']]);
-  console.log('从工作台进课堂笔记通过：有内容的翻页阅读打开 / 刚建的和空壳进编辑模式、光标在「课堂记录」下 / 已开着的标签页接着用。');
+  console.log('从工作台进课堂笔记通过：有内容的翻页阅读打开 / 刚建的和空壳进编辑模式、光标在「课堂核心笔记」下 / 已开着的标签页接着用。');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -15,7 +15,7 @@ const KINDS = ["clock", "quote", "countdown", "weather"];
 const LABELS = { clock: "时间", quote: "每日一言", countdown: "倒计日", weather: "天气" };
 
 // 默认语录全部取自公有领域的古籍，不带出处争议，也不需要联网拉取。
-// 你可以在设置里整段替换——这几条只是让第一次打开时不是一片空白。
+// 保留给本地自定义语录与旧版兼容；联网或离线双语模式默认优先使用下方双语精选库。
 const DEFAULT_QUOTES = [
   "不积跬步，无以至千里。——《荀子》",
   "学而不思则罔，思而不学则殆。——《论语》",
@@ -26,12 +26,77 @@ const DEFAULT_QUOTES = [
   "路漫漫其修远兮，吾将上下而求索。——屈原",
 ];
 
+// 离线兜底双语精选库：短小精炼、适合顶栏双行对照与中英轮替。
+const BUILTIN_BILINGUAL_QUOTES = [
+  { en: "What I cannot create, I do not understand.", zh: "凡我不能创造的，我就不算真正理解。", author: "Richard Feynman", source: "builtin" },
+  { en: "Somewhere, something incredible is waiting to be known.", zh: "在某个地方，总有不可思议的真相正等待被发现。", author: "Carl Sagan", source: "builtin" },
+  { en: "Simplicity is the ultimate sophistication.", zh: "至繁归于至简。", author: "Leonardo da Vinci", source: "builtin" },
+  { en: "Chance favors the prepared mind.", zh: "机遇只偏爱有准备的头脑。", author: "Louis Pasteur", source: "builtin" },
+  { en: "Nothing in life is to be feared, it is only to be understood.", zh: "生活中没有什么可怕的东西，只有需要去理解的东西。", author: "Marie Curie", source: "builtin" },
+  { en: "We are what we repeatedly do. Excellence is a habit.", zh: "重复成就自我，卓越是一种习惯。", author: "Will Durant", source: "builtin" },
+  { en: "It is not that we have a short time to live, but that we waste much of it.", zh: "人生并非短暂，而是我们浪费了太多光阴。", author: "Seneca", source: "builtin" },
+  { en: "Mathematics is the art of giving the same name to different things.", zh: "数学是赋予不同事物以相同名称的艺术。", author: "Henri Poincaré", source: "builtin" },
+  { en: "Stay hungry, stay foolish.", zh: "求知若饥，虚心若愚。", author: "Steve Jobs", source: "builtin" },
+  { en: "The journey of a thousand miles begins with a single step.", zh: "千里之行，始于足下。", author: "老子 · Laozi", source: "builtin" },
+  { en: "To learn without thinking is labor lost; to think without learning is perilous.", zh: "学而不思则罔，思而不学则殆。", author: "孔子 · Confucius", source: "builtin" },
+  { en: "Well begun is half done.", zh: "良好的开端是成功的一半。", author: "Aristotle", source: "builtin" },
+  { en: "Measure what is measurable, and make measurable what is not so.", zh: "测量一切可测之物，并使不可测之物变得可测。", author: "Galileo Galilei", source: "builtin" },
+  { en: "Little by little, one travels far.", zh: "积跬步，致千里。", author: "J.R.R. Tolkien", source: "builtin" },
+  { en: "In the middle of difficulty lies opportunity.", zh: "困难之中往往孕育着转机。", author: "Albert Einstein", source: "builtin" },
+  { en: "Clarity precedes mastery.", zh: "清晰是精通的前提。", author: "Robin Sharma", source: "builtin" },
+  { en: "The best way to predict the future is to invent it.", zh: "预测未来的最好方式，就是亲手创造它。", author: "Alan Kay", source: "builtin" },
+  { en: "Discipline is choosing between what you want now and what you want most.", zh: "自律是在眼前的欲望与长远的目标之间做出选择。", author: "Abraham Lincoln", source: "builtin" },
+  { en: "Knowledge speaks, but wisdom listens.", zh: "知识善于言说，智慧懂得倾听。", author: "Jimi Hendrix", source: "builtin" },
+  { en: "Do not dwell in the past, do not dream of the future, concentrate the mind on the present.", zh: "不念过往，不畏将来，专注当下。", author: "Buddha", source: "builtin" },
+  { en: "An investment in knowledge pays the best interest.", zh: "对知识的投资总能带来最丰厚的回报。", author: "Benjamin Franklin", source: "builtin" },
+  { en: "First principles are the quiet foundation of every deep answer.", zh: "第一性原理是一切深刻答案的静默基石。", author: "L-OS", source: "builtin" },
+  { en: "Patience and persistence have a magical effect before which difficulties disappear.", zh: "耐心与毅力具有神奇的力量，困难终将在其面前消融。", author: "John Quincy Adams", source: "builtin" },
+  { en: "Study the science of art. Study the art of science.", zh: "研习艺术中的科学，也研习科学中的艺术。", author: "Leonardo da Vinci", source: "builtin" },
+];
+
+const QUOTE_DISPLAY_MODES = ["bilingual", "alternate", "zh", "en"];
+const QUOTE_DISPLAY_LABELS = {
+  bilingual: "双语对照",
+  alternate: "中英轮替",
+  zh: "仅中文",
+  en: "仅英文",
+};
+const QUOTE_SOURCES = ["auto", "bilingual_daily", "mixed", "custom"];
+const QUOTE_SOURCE_LABELS = {
+  auto: "智能双语（精译 + 名言）",
+  bilingual_daily: "每日精译（扇贝 / 词霸）",
+  mixed: "名言随机（DummyJSON / 一言）",
+  custom: "仅本地自定义",
+};
+const QUOTE_ROTATE_OPTIONS = [0, 15, 30, 60];
+const QUOTE_SOURCE_BADGES = {
+  shanbay: "扇贝每日一句",
+  iciba: "词霸每日一句",
+  hitokoto: "一言",
+  dummyjson: "DummyJSON",
+  zenquotes: "ZenQuotes",
+  custom: "自定义",
+  builtin: "精选双语",
+};
+
+const CITY_PRESETS = [
+  { name: "米兰", lat: 45.46, lon: 9.19 },
+  { name: "北京", lat: 39.9, lon: 116.4 },
+  { name: "上海", lat: 31.23, lon: 121.47 },
+  { name: "深圳", lat: 22.54, lon: 114.06 },
+  { name: "杭州", lat: 30.27, lon: 120.15 },
+  { name: "东京", lat: 35.68, lon: 139.77 },
+  { name: "伦敦", lat: 51.51, lon: -0.13 },
+  { name: "苏黎世", lat: 47.37, lon: 8.54 },
+];
+
 const clamp = (value, min, max, fallback) => {
   const n = Math.round(Number(value));
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
 const text = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 const wallpaperVisibility = (value) => clamp(value, 0, 100, 14);
+const glassBlurPx = (value) => clamp(value, 0, 40, 28);
 /**
  * 玻璃浓度，0 = 极清透，100 = 全着色（iOS 27 设置里那个滑块）。默认 50，正好落在
  * 7.0 定下的玻璃浓度上，装上之后什么都不变，拖了才变。
@@ -82,11 +147,232 @@ function dayIndex(key, count) {
   return hash % count;
 }
 
-/** 今天显示哪一句。 */
+/** 今天显示哪一句（保留旧版字符串接口）。 */
 function pickQuote(lines, key = day()) {
   const pool = (Array.isArray(lines) ? lines : []).map(text).filter(Boolean);
   const at = dayIndex(key, pool.length);
   return at < 0 ? "" : pool[at];
+}
+
+/** 粗判语种：汉字占比达到一定比例视为中文，否则英文。 */
+function detectLang(value) {
+  const s = text(value);
+  if (!s) return "zh";
+  const cjk = (s.match(/[\u3400-\u9fff]/g) || []).length;
+  const latin = (s.match(/[A-Za-z]/g) || []).length;
+  if (cjk === 0 && latin > 0) return "en";
+  return cjk * 2 >= latin ? "zh" : "en";
+}
+
+/** 拆出句尾「——作者 / — Author」，便于双语展示时避免重复署名。 */
+function splitAuthor(raw) {
+  const s = text(raw);
+  const m = /^(.*?)\s*(?:——|--|—)\s*([^—-]{1,40})$/.exec(s);
+  if (m && m[1].trim()) return { body: m[1].trim(), author: m[2].trim() };
+  return { body: s, author: "" };
+}
+
+/** 解析用户自定义的语录行：支持单语，也支持「English | 中文」双语格式。 */
+function parseCustomQuoteLine(line) {
+  const raw = text(line);
+  if (!raw) return null;
+  const parts = raw.split(/\s*[|｜]\s*/).map(text).filter(Boolean);
+  if (parts.length >= 2) {
+    const a = splitAuthor(parts[0]);
+    const b = splitAuthor(parts[1]);
+    const aLang = detectLang(a.body);
+    const bLang = detectLang(b.body);
+    const author = b.author || a.author || "";
+    if (aLang === "en" && bLang === "zh") return { en: a.body, zh: b.body, author, source: "custom" };
+    if (aLang === "zh" && bLang === "en") return { en: b.body, zh: a.body, author, source: "custom" };
+    return { en: a.body, zh: b.body, author, source: "custom" };
+  }
+  const { body, author } = splitAuthor(raw);
+  if (!body) return null;
+  return detectLang(body) === "en"
+    ? { en: body, zh: "", author, source: "custom" }
+    : { en: "", zh: body, author, source: "custom" };
+}
+
+function normalizeQuoteEntry(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const en = text(entry.en).slice(0, 260);
+  const zh = text(entry.zh).slice(0, 260);
+  if (!en && !zh) return null;
+  const author = text(entry.author).slice(0, 60);
+  const source = text(entry.source).slice(0, 24) || "online";
+  const date = validDate(entry.date);
+  const fetchedAt = Number.isFinite(Number(entry.fetchedAt)) ? Number(entry.fetchedAt) : 0;
+  return { en, zh, author, source, date, fetchedAt };
+}
+
+function quoteKey(entry) {
+  const a = text(entry?.en).toLowerCase();
+  const b = text(entry?.zh);
+  return a || b;
+}
+
+function mergeQuoteCache(existing, incoming, limit = 30) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of [...(Array.isArray(incoming) ? incoming : []), ...(Array.isArray(existing) ? existing : [])]) {
+    const item = normalizeQuoteEntry(raw);
+    if (!item) continue;
+    const key = quoteKey(item);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function quoteFromShanbay(body, now = Date.now()) {
+  const src = body?.data && typeof body.data === "object" ? body.data : body;
+  if (!src || typeof src !== "object") return null;
+  const en = text(src.content);
+  const zh = text(src.translation);
+  if (!en && !zh) return null;
+  return normalizeQuoteEntry({
+    en,
+    zh,
+    author: text(src.author),
+    source: "shanbay",
+    date: validDate(src.assign_date) || day(new Date(now)),
+    fetchedAt: now,
+  });
+}
+
+function quoteFromIciba(body, now = Date.now()) {
+  if (!body || typeof body !== "object") return null;
+  const en = text(body.content);
+  const zh = text(body.note);
+  if (!en && !zh) return null;
+  const rawAuthor = text(body.author);
+  return normalizeQuoteEntry({
+    en,
+    zh,
+    author: rawAuthor,
+    source: "iciba",
+    date: validDate(body.dateline) || day(new Date(now)),
+    fetchedAt: now,
+  });
+}
+
+function quoteFromHitokoto(body, now = Date.now()) {
+  if (!body || typeof body !== "object") return null;
+  const zh = text(body.hitokoto);
+  if (!zh) return null;
+  const who = text(body.from_who);
+  const from = text(body.from);
+  const author = who && from && who !== from ? `${who} ·《${from}》` : who || (from ? `《${from}》` : "");
+  return normalizeQuoteEntry({
+    en: "",
+    zh,
+    author,
+    source: "hitokoto",
+    date: day(new Date(now)),
+    fetchedAt: now,
+  });
+}
+
+function quoteFromDummyJson(body, now = Date.now()) {
+  if (!body || typeof body !== "object") return null;
+  const en = text(body.quote);
+  if (!en) return null;
+  return normalizeQuoteEntry({
+    en,
+    zh: "",
+    author: text(body.author),
+    source: "dummyjson",
+    date: day(new Date(now)),
+    fetchedAt: now,
+  });
+}
+
+function quoteFromZenQuotes(body, now = Date.now()) {
+  const item = Array.isArray(body) ? body[0] : body;
+  if (!item || typeof item !== "object") return null;
+  const en = text(item.q);
+  if (!en || /too many requests/i.test(en)) return null;
+  return normalizeQuoteEntry({
+    en,
+    zh: "",
+    author: text(item.a),
+    source: "zenquotes",
+    date: day(new Date(now)),
+    fetchedAt: now,
+  });
+}
+
+function translationFromMyMemory(body, original = "") {
+  const translated = text(body?.responseData?.translatedText);
+  if (!translated) return "";
+  if (/MYMEMORY WARNING|QUERY LENGTH LIMIT|PLEASE SELECT TWO DISTINCT/i.test(translated)) return "";
+  if (translated.toLowerCase() === text(original).toLowerCase()) return "";
+  return translated.slice(0, 260);
+}
+
+function isDefaultLines(lines) {
+  if (!Array.isArray(lines) || lines.length !== DEFAULT_QUOTES.length) return false;
+  return lines.every((l, i) => text(l) === DEFAULT_QUOTES[i]);
+}
+
+/** 构造当前生效的语录池：优先使用联网缓存，再用内置精选双语兜底。 */
+function buildQuotePool(quoteData = {}) {
+  const source = QUOTE_SOURCES.includes(quoteData.source) ? quoteData.source : "auto";
+  const customEntries = (Array.isArray(quoteData.lines) ? quoteData.lines : [])
+    .map(parseCustomQuoteLine)
+    .filter(Boolean);
+  if (source === "custom" || quoteData.online === false) {
+    if (customEntries.length && !isDefaultLines(quoteData.lines)) return customEntries;
+    if (source === "custom") return customEntries.length ? customEntries : BUILTIN_BILINGUAL_QUOTES.slice();
+    return mergeQuoteCache(BUILTIN_BILINGUAL_QUOTES, customEntries, 80);
+  }
+  const cached = (Array.isArray(quoteData.cache) ? quoteData.cache : [])
+    .map(normalizeQuoteEntry)
+    .filter(Boolean);
+  const extraCustom = isDefaultLines(quoteData.lines) ? [] : customEntries;
+  return mergeQuoteCache(BUILTIN_BILINGUAL_QUOTES, [...cached, ...extraCustom], 80);
+}
+
+/**
+ * 将一条语录按展示模式格式化为可渲染结构：
+ * - bilingual：英文在上、中文对照在下（缺少一语时自动退回单行）
+ * - alternate：按轮次中英轮替（偶数轮英文、奇数轮中文，悬停仍可看完整对照）
+ * - zh / en：固定单语
+ */
+function formatQuoteDisplay(item, { displayMode = "bilingual", turn = 0 } = {}) {
+  const entry = normalizeQuoteEntry(item);
+  if (!entry) return { primary: "", secondary: "", author: "", source: "", fullEn: "", fullZh: "", activeLang: "zh" };
+  const mode = QUOTE_DISPLAY_MODES.includes(displayMode) ? displayMode : "bilingual";
+  const en = entry.en;
+  const zh = entry.zh;
+  const author = entry.author;
+  const withAuthor = (s) => (author && s && !s.includes(author) ? `${s} ——${author}` : s);
+  if (mode === "bilingual") {
+    if (en && zh) {
+      if (entry.source === "hitokoto") {
+        return { primary: withAuthor(zh), secondary: en, author, source: entry.source, fullEn: en, fullZh: zh, activeLang: "bi" };
+      }
+      return { primary: en, secondary: withAuthor(zh), author, source: entry.source, fullEn: en, fullZh: zh, activeLang: "bi" };
+    }
+    const single = en || zh;
+    return { primary: withAuthor(single), secondary: "", author, source: entry.source, fullEn: en, fullZh: zh, activeLang: en ? "en" : "zh" };
+  }
+  if (mode === "en") {
+    const pick = en || zh;
+    return { primary: withAuthor(pick), secondary: "", author, source: entry.source, fullEn: en, fullZh: zh, activeLang: en ? "en" : "zh" };
+  }
+  if (mode === "zh") {
+    const pick = zh || en;
+    return { primary: withAuthor(pick), secondary: "", author, source: entry.source, fullEn: en, fullZh: zh, activeLang: zh ? "zh" : "en" };
+  }
+  // alternate：中英轮替
+  const preferEn = Math.abs(Math.trunc(Number(turn) || 0)) % 2 === 0;
+  const pick = preferEn ? (en || zh) : (zh || en);
+  const activeLang = preferEn ? (en ? "en" : "zh") : (zh ? "zh" : "en");
+  return { primary: withAuthor(pick), secondary: "", author, source: entry.source, fullEn: en, fullZh: zh, activeLang };
 }
 
 /**
@@ -356,19 +642,31 @@ function normalize(raw) {
   const quote = source.quote || {};
   const weather = source.weather || {};
   const clock = source.clock || {};
+  const home = source.home || {};
   const lines = Array.isArray(quote.lines) ? quote.lines.map(text).filter(Boolean) : null;
+  const rotateRaw = Number(quote.autoRotateMinutes);
   return {
     schemaVersion: 1,
     // 第一次安装：时间和每日一言开着，倒计日和天气等你填了内容再说。
     order: normalizeOrder(source.order),
     clock: { seconds: clock.seconds === true, date: clock.date !== false },
-    quote: { lines: lines && lines.length ? lines.slice(0, 200) : DEFAULT_QUOTES.slice() },
+    quote: {
+      lines: lines && lines.length ? lines.slice(0, 200) : DEFAULT_QUOTES.slice(),
+      online: quote.online !== false,
+      displayMode: QUOTE_DISPLAY_MODES.includes(quote.displayMode) ? quote.displayMode : "bilingual",
+      source: QUOTE_SOURCES.includes(quote.source) ? quote.source : "auto",
+      autoRotateMinutes: QUOTE_ROTATE_OPTIONS.includes(rotateRaw) ? rotateRaw : 30,
+      cache: mergeQuoteCache([], quote.cache, 30),
+      lastFetchDay: validDate(quote.lastFetchDay),
+    },
     countdown: { items: normalizeCountdownItems(source.countdown?.items), max: clamp(source.countdown?.max, 1, 8, 3) },
     // 默认开：用户要的就是这个。读不到聚焦目录时自己退回渐变，不会留下坏掉的界面。
     wallpaper: {
       on: source.wallpaper?.on !== false,
       visibility: wallpaperVisibility(source.wallpaper?.visibility),
       glassTint: glassTint(source.wallpaper?.glassTint),
+      blurPx: glassBlurPx(source.wallpaper?.blurPx),
+      allAesthetics: source.wallpaper?.allAesthetics === true,
       // 手动换一张的偏移，连同它属于哪一天。跨日作废，见 wallpaperShift。
       shift: clamp(source.wallpaper?.shift, 0, 999, 0),
       shiftDay: text(source.wallpaper?.shiftDay).slice(0, 10),
@@ -378,7 +676,17 @@ function normalize(raw) {
       lon: roundCoord(weather.lon),
       place: text(weather.place).slice(0, 24),
       refreshMinutes: clamp(weather.refreshMinutes, 10, 720, 60),
+      showCondition: weather.showCondition !== false,
       cache: weather.cache && Number.isFinite(Number(weather.cache.at)) ? { at: Number(weather.cache.at), temp: Number(weather.cache.temp), code: Number(weather.cache.code) } : null,
+    },
+    home: {
+      showGreeting: home.showGreeting !== false,
+      showWeek: home.showWeek !== false,
+      showAestheticSwitch: home.showAestheticSwitch !== false,
+      defaultArchiveTab: home.defaultArchiveTab === "books" ? "books" : "evals",
+      courseLimit: Number(home.courseLimit) === 8 ? 8 : 4,
+      heatWeeks: [12, 16, 20].includes(Number(home.heatWeeks)) ? Number(home.heatWeeks) : 16,
+      activeGoalMinutes: clamp(home.activeGoalMinutes, 60, 720, 240),
     },
   };
 }
@@ -408,11 +716,15 @@ function sortedCountdowns(items, now = Date.now()) {
 }
 
 module.exports = {
-  KINDS, LABELS, DEFAULT_QUOTES, DEFAULT_SLOT, SLOTS, SLOT_LABELS,
+  KINDS, LABELS, DEFAULT_QUOTES, BUILTIN_BILINGUAL_QUOTES, DEFAULT_SLOT, SLOTS, SLOT_LABELS,
+  QUOTE_DISPLAY_MODES, QUOTE_DISPLAY_LABELS, QUOTE_SOURCES, QUOTE_SOURCE_LABELS, QUOTE_ROTATE_OPTIONS, QUOTE_SOURCE_BADGES,
+  CITY_PRESETS,
   normalize, normalizeOrder, normalizeCountdownItems, activeWidgets,
   validDate, daysUntil, countdownLabel, sortedCountdowns,
   pickQuote, dayIndex, clockText, dateText,
-  jpegSize, usableWallpaper, pickWallpaper, wallpaperShift, wallpaperVisibility, glassTint,
+  detectLang, parseCustomQuoteLine, normalizeQuoteEntry, mergeQuoteCache, buildQuotePool, formatQuoteDisplay,
+  quoteFromShanbay, quoteFromIciba, quoteFromHitokoto, quoteFromDummyJson, quoteFromZenQuotes, translationFromMyMemory,
+  jpegSize, usableWallpaper, pickWallpaper, wallpaperShift, wallpaperVisibility, glassTint, glassBlurPx,
   weatherText, weatherIcon, weatherScene, weatherScenesCoverIcons, weatherAnimated, SCENES,
   weatherStale, weatherUrl, weatherFromResponse, roundCoord,
 };

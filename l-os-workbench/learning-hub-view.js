@@ -2,7 +2,7 @@
 const {Modal,Notice}=require('obsidian');
 const {el,btn}=require('../shared/dom');
 const {renderMarkdown,markdownOwner}=require('../l-os-study/core/markdown-render');
-const {isSummaryNote,noteBody}=require('./summary-notes');
+const {isSummaryNote}=require('./summary-notes');
 const {LEVELS,topicsFromNote,buildMap,outcomeEntry}=require('./learning-hub-model');
 const Store=require('./learning-hub-store');
 const KStore=require('./knowledge-store');
@@ -34,12 +34,6 @@ async function readKnowledge(view){
   let unmatched=[];
   if(!masteryError&&graphs.size){try{const r=await KStore.migrateLegacy(p,graphs);unmatched=r.unmatched;if(r.migrated)latest=Mastery.latestByConcept((await KStore.readMastery(p)).records);}catch(e){console.error(e);}}
   return {nodes,errors,graphs,problems,latest,masteryError,unmatched};
-}
-/** 关联概念的候选：有图谱的课用图谱里的概念，其余用标题解析出的知识点。 */
-function linkable(nodes,graphs){
-  const out=nodes.filter(n=>!graphs.has(n.course));
-  for(const g of graphs.values())for(const c of g.concepts)if(!c.retired)out.push({key:c.id,course:String(g.course),title:c.title});
-  return out;
 }
 function courseChoices(parent,courses,value,label,change){
   const select=el(parent,'select','os-input');select.setAttribute('aria-label',label);

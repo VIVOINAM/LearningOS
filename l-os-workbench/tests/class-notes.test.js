@@ -30,7 +30,7 @@ test("模板：日期写进 frontmatter、标题和第一行，不预填内容",
   assert.match(text, /\ncssclasses:\n  - class-note\n  - note-marks\n---\n/);
   assert.match(text, /\n# 化工过程计算 · 9 月 22 日（周二）\n/);
   assert.match(text, /\n08:15–10:15 · 9\.0\.1 · Piazza Leonardo da Vinci 32 · \[\[03 知识库\/我的课程\/2026-27\/060112 化工过程计算\|课程主页\]\]\n/);
-  assert.match(text, /## 课堂记录\n\n\n## 课后总结\n/);
+  assert.match(text, /## 课前衔接与导入\n\n\n## 课堂核心笔记\n\n\n## 课后巩固与总结\n/);
 });
 
 test("任务：统一标题、P2、一个番茄、按标签去重", () => {

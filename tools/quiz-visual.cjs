@@ -12,7 +12,9 @@ module.exports=async function quizChecks(page,out){
     // 题库按真实日期找本周；测试固定在 W39，过了这周也照样跑。
     v.quizState={week:'2026-W39',course:'',redo:null};await v.setTab('quiz');
   },rels.map(rel=>({path:rel,body:fs.readFileSync(path.join(vault,rel),'utf8')})));
-  assert.equal(await page.locator('.os-nav-button').filter({hasText:'周五自测'}).count(),1);
+  // 7.8.0 起周五自测不占侧栏（练习顶了它的位置），页面照旧能从命令进来。
+  assert.equal(await page.locator('.os-nav-button').filter({hasText:'周五自测'}).count(),0);
+  assert.equal(await page.locator('.os-nav-button').filter({hasText:'练习'}).count(),1);
   assert.equal(await page.locator('.os-quiz-course').count(),4);
   assert.match(await page.locator('.os-page-status').innerText(),/2026-W39 · 4 门课 · 40 题/);
   await page.screenshot({path:path.join(out,'quiz-home.png')});

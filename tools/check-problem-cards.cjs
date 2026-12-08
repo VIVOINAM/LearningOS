@@ -5,10 +5,9 @@
  *   node tools/check-problem-cards.cjs              # 全部课堂笔记
  *   NOTE_SHOTS="09-24 电工" node tools/check-problem-cards.cjs   # 文件名含这一段的
  *
- * 用的就是阅读栏自己的 reading-rail-model.js：这里取到什么，翻页读解答时右栏就显示什么。
+ * 使用阅读栏的对照关联规则，检查题面及题内的图或代码。
  * - 取不到题面（错）：标题下紧跟一段，或写「**题目**：」「已知」「来源」开头的段落；解答写在它后面。
- * - 没有图（提示）：本题（含小节）没有图，也没借到点了本题编号的图、正文说到的「图 N」。
- *   纯计算题没有图是正常的；两道题共用一张图时，图的 alt 或图注要写全题号（「例 2.4 与例 2.5」）。
+ * - 没有图（提示）：本题（含小节）没有图或代码；纯计算题没有图是正常的。
  */
 const fs = require("node:fs"), path = require("node:path");
 const M = require("../l-os-workbench/reading-rail-model");
@@ -27,7 +26,7 @@ function notes(dir) {
   return out;
 }
 
-let errors = 0, problems = 0, bare = 0;
+let errors = 0, invalidMarkers = 0, problems = 0, bare = 0, references = 0, unresolved = 0;
 for (const file of notes(root).sort()) {
   const name = path.relative(vault, file).replace(/\\/g, "/");
   if (filter && !name.normalize("NFC").includes(filter)) continue;
@@ -36,12 +35,22 @@ for (const file of notes(root).sort()) {
   doc.headings.forEach((h, i) => {
     if (!M.isProblem(doc, i)) return;
     problems++;
-    const card = M.problemCard(doc, i);
+    const card = M.contrastCard(doc, i);
     const text = card?.items.some((item) => item.kind === "text"), figure = card?.items.some((item) => item.kind !== "text");
+    if (card?.referenceError) { invalidMarkers++; lines.push(`  ✖ 第 ${h.line + 1} 行「${h.heading}」${card.referenceError}`); }
     if (!text) { errors++; lines.push(`  ✖ 第 ${h.line + 1} 行「${h.heading}」取不到题面`); }
     if (!figure) { bare++; lines.push(`  · 第 ${h.line + 1} 行「${h.heading}」没有图或代码`); }
   });
+  for (const block of doc.blocks) {
+    if (!["para", "list"].includes(block.type) || /^\s*[*_]?\s*图\s*\d+\s*[｜|:：]/.test(block.text)) continue;
+    for (const match of block.text.matchAll(/图\s*(\d+)(?![\d.])/g)) {
+      references++;
+      if (!M.figureByNumber(doc, match[1])) { unresolved++; lines.push(`  · 第 ${block.start + 1} 行「图 ${match[1]}」没有唯一图注，点击时需先核对`); }
+    }
+  }
   if (lines.length) console.log(`${name}\n${lines.join("\n")}`);
 }
 console.log(`本题卡：${problems} 道题，${errors} 道取不到题面，${bare} 道没有图或代码。`);
-if (errors) process.exitCode = 1;
+console.log(`主图标记：${invalidMarkers} 处无效。`);
+console.log(`图号引用：${references} 处，${unresolved} 处未能唯一对应本篇图注（提示，不自动借图）。`);
+if (errors || invalidMarkers) process.exitCode = 1;

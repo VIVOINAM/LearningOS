@@ -146,17 +146,30 @@ function parseTimetable(markdown) {
   // 官方表格原样留着——那是事实；不画它是个人的决定，所以写在 frontmatter 里，
   // 不去删表格的行。学期起止仍按全部时段算：隐藏一门课不该改变学期有多长。
   const hidden = new Set(String(meta.hidden_courses || "").match(/\d{6}/g) || []);
+  // 停课只排除指定日期，不改变每周模式；所有逐日入口都通过 activeOn 判断。
+  const cancelledDates = [...new Set(String(meta.cancelled_dates || "").match(/\d{4}-\d{2}-\d{2}/g) || [])];
+  // 单门课停课：cancelled_classes 列表项为「YYYY-MM-DD/六位课程代码」。
+  const cancelledClasses = new Map();
+  for (const [, date, id] of String(meta.cancelled_classes || "").matchAll(/(\d{4}-\d{2}-\d{2})\/(\d{6})\b/g)) {
+    if (!cancelledClasses.has(id)) cancelledClasses.set(id, []);
+    cancelledClasses.get(id).push(date);
+  }
+  for (const slot of slots) {
+    const dates = [...new Set([...cancelledDates, ...(cancelledClasses.get(slot.course.id) || [])])];
+    if (dates.length) slot.cancelledDates = dates;
+  }
   const hiddenSlots = slots.filter((s) => hidden.has(s.course.id));
   return { meta, slots: slots.filter((s) => !hidden.has(s.course.id)), hiddenSlots, rooms, courses, skipped, semesterEnd };
 }
 
-/** 这个时段在这一天上不上课：星期对得上，且在起止日期之内。 */
+/** 这个时段在这一天上不上课：星期、起止日期、全天与单门课停课例外。 */
 function activeOn(slot, date) {
   const key = typeof date === "string" ? date : keyOf(date);
   const weekday = typeof date === "string" ? isoDay(new Date(`${date}T12:00:00`)) : isoDay(date);
   if (slot.day !== weekday) return false;
   if (slot.from && key < slot.from) return false;
   if (slot.to && key > slot.to) return false;
+  if (slot.cancelledDates?.includes(key)) return false;
   return true;
 }
 

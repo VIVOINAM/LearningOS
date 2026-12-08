@@ -8,10 +8,13 @@ const CN = require('./class-notes');
 const G = require('./knowledge-graph');
 const Mastery = require('./mastery');
 const CH = require('./course-home-model');
+const QStore = require('./quiz-store');
 const {isSummaryNote} = require('./summary-notes');
 const {loadKnowledge} = require('./course-home-view');
 const {dayKey, rankTodayTasks} = require('./console-model');
-const {TODAY, toMap, toQuiz, toActions, toCourse, toTab, fitBlocks} = require('./page-links');
+const {TODAY, toMap, toQuiz, toPractice, toActions, toCourse, toTab, fitBlocks} = require('./page-links');
+const PS = require('./practice-store');
+const PM = require('./practice-model');
 const {renderMarkdown, markdownOwner} = require('../l-os-study/core/markdown-render');
 const {toObsidianMarkdown, changesOnPaste} = require('../l-os-study/core/formula-model');
 const M = require('./today-model');
@@ -45,7 +48,9 @@ async function prepareToday(view) {
   const ledger = await Promise.resolve(p.classLedger?.(now)).catch(error => { console.error(error); return null; });
   let knowledge = {graphs: new Map(), latest: new Map(), week: '', quiz: null, answers: null};
   try { knowledge = await loadKnowledge(view); } catch (error) { console.error(error); }
-  const data = model(view, {now, ledger, knowledge});
+  let practice = {pages: [], days: {}};
+  try { practice = await PS.loadPractice(p); } catch (error) { console.error(error); }
+  const data = model(view, {now, ledger, knowledge, practice});
   data.webeep = await WB.readRecord(p.app).catch(() => null);
   return {now, ledger, knowledge, data, signature: signature(view, data)};
 }
@@ -64,7 +69,7 @@ function signature(view, d) {
 }
 
 /** 从 snapshot 和读好的盘算出这一页要画的全部东西。 */
-function model(view, {now, ledger, knowledge}) {
+function model(view, {now, ledger, knowledge, practice = {pages: [], days: {}}}) {
   const p = view.plugin, s = view.snapshot, today = dayKey(now.getTime());
   const catalog = p.courseCatalog?.() || [], byId = new Map(catalog.map(c => [c.id, c]));
   const ctx = TV.context(view);
@@ -99,6 +104,9 @@ function model(view, {now, ledger, knowledge}) {
       quiz.courses = Object.fromEntries(quiz.blocks.map(b => [b.course, {...(byId.get(b.course) || {id: b.course, title: b.course}), short: ctx.shortOf(b.course)}]));
     }
   }
+  // 练习：一个练习页一行，快考试的在前（practice-model.practiceDebts）。课程对上目录里的课，好上课程色。
+  const examDays = Object.fromEntries(exams.map(e => [e.course.id, e.days]));
+  const practiceRows = PM.practiceDebts(practice.pages, examDays).map(r => ({...r, course: r.page.course ? byId.get(r.page.course) || {id: r.page.course, title: r.page.course} : null}));
   const unfinished = M.unfinishedNotes(ledger, {agenda});
   const weak = [], stale = [];
   for (const c of current) {
@@ -111,10 +119,10 @@ function model(view, {now, ledger, knowledge}) {
   }
   const due = (s.cards || []).filter(card => card.due <= now.getTime()).length;
   const questions = CH.openQuestions(p.study?.data?.records || {}).length;
-  const card = M.nowCard({now, today, agenda, next, rooms: t?.rooms || {}, tasks, exams, quiz, notes: unfinished, lastNote, courseInfo});
-  const debts = M.debts({now, today, tasks, exams, notes: unfinished, quiz, weak, due, questions, courseInfo});
+  const card = M.nowCard({now, today, agenda, next, rooms: t?.rooms || {}, tasks, exams, quiz, practice: practiceRows, notes: unfinished, lastNote, courseInfo});
+  const debts = M.debts({now, today, tasks, exams, notes: unfinished, quiz, practice: practiceRows, weak, due, questions, courseInfo});
   // 周五到周日还没有本周的题库：该叫 agent 出题了。
-  const agent = M.agentLine({notMapped: stale.length, quizMissing: [5, 6, 0].includes(now.getDay()) && knowledge.week !== thisWeek});
+  const agent = M.agentLine({notMapped: stale.length, quizMissing: QStore.ENABLED && [5, 6, 0].includes(now.getDay()) && knowledge.week !== thisWeek});
 
   // 今天的课：一节一行。同一门课一天几节，笔记状态每行都写（是同一篇）。
   const status = new Map((ledger?.today?.rows || []).map(r => [r.course.id, r]));
@@ -134,7 +142,7 @@ function model(view, {now, ledger, knowledge}) {
     note: latest ? {path: latest, recorded: !!recorded, ...(CN.parseNotePath(latest) || {})} : null,
     pdf: book ? {path: book, page: Number(record?.position?.page) || 0, total: Number(record?.totalPages) || 0} : null,
   };
-  const numbers = M.todayLine({focusMinutes: s.focus?.todayMinutes || 0, answered: M.answeredOn(knowledge.answers, today, ms => dayKey(ms)), pdfPages: s.study?.todayPages || 0});
+  const numbers = M.todayLine({focusMinutes: s.focus?.todayMinutes || 0, answered: M.answeredOn(knowledge.answers, today, ms => dayKey(ms)) + (practice.days[today] || 0), pdfPages: s.study?.todayPages || 0});
   return {now: card, status: M.statusLine({now, agenda, next, week: t ? TT.weekNumber(slots, now) : 0}), classes, classDay: nextDay, hasTimetable: !!t,
     debts, agent, cont, numbers, colorOf: ctx.colorOf, ctx, week: knowledge.week};
 }
@@ -183,6 +191,8 @@ function run(view, action) {
     case 'course-home': return toCourse(view, action.course);
     case 'quiz': return toQuiz(view, action.course || null, view.todayWeek || '', TODAY);
     case 'quiz-all': return toQuiz(view, null, view.todayWeek || '', TODAY);
+    case 'practice': return toPractice(view, action.key || '', TODAY);
+    case 'practice-all': return toPractice(view, '', TODAY);
     case 'daily': return toTab(view, 'daily');
     case 'schedule': return toTab(view, 'schedule');
     // 间隔复习页暂时收起（7.5.6）：直接开最早到期那一篇的复习。

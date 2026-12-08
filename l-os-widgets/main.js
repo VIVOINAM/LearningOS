@@ -1,9 +1,10 @@
 "use strict";
 
-const { Plugin, Modal, Notice, requestUrl, setIcon } = require("obsidian");
-const { el, btn } = require("../shared/dom");
+const { Plugin, Notice, requestUrl, setIcon } = require("obsidian");
+const { el } = require("../shared/dom");
 const { day } = require("../shared/date");
 const core = require("./core/widgets");
+const { WidgetSettings } = require("./settings-modal");
 
 /**
  * L-OS 侧栏挂件。
@@ -150,9 +151,15 @@ class LOSWidgets extends Plugin {
     this.data = core.normalize(await this.loadData());
     this.mounts = new Set();
     this.queue = Promise.resolve();
+    this.quoteCursor = 0;
+    this.quoteTurn = 0;
+    this.quoteFetchStep = 0;
+    this.lastRotateAt = Date.now();
+    this.wallpaperPoolCount = 0;
 
-    this.addCommand({ id: "settings", name: "侧栏挂件设置", callback: () => this.openSettings() });
+    this.addCommand({ id: "settings", name: "L-OS 偏好设置", callback: () => this.openSettings() });
     this.addCommand({ id: "refresh-weather", name: "立即刷新天气", callback: () => this.fetchWeather(true).catch((e) => new Notice(e.message)) });
+    this.addCommand({ id: "refresh-quote", name: "立即抓取新每日一言", callback: () => this.fetchQuote(true).then(() => new Notice("每日一言已更新")).catch((e) => new Notice(e.message)) });
 
     // 一个计时器喂所有挂载点。此前的写法是每个 renderRail 自己 setInterval，
     // 工作台反复 refresh 之后会留下一串还在跑的旧计时器。
@@ -160,10 +167,13 @@ class LOSWidgets extends Plugin {
     // 窗口不在前台时让天气图标停下来。不挂在每秒那一拍上：可见性一天变不了
     // 几次，而 tick 喂着所有挂载点，往里加活最贵。
     this.registerDomEvent(document, "visibilitychange", () => this.repaint());
-    this.apiVersion = 1;
+    this.apiVersion = 2;
     if (this.weatherWanted()) this.fetchWeather().catch((e) => console.error("天气获取失败", e));
+    if (this.quoteWanted()) this.fetchQuote(false).catch((e) => console.error("每日一言获取失败", e));
     this.applyWallpaperVisibility();
     this.applyGlassTint();
+    this.applyGlassBlur();
+    this.applyWallpaperMode();
     this.applyWallpaper();
   }
 
@@ -172,12 +182,30 @@ class LOSWidgets extends Plugin {
     return this.data.order.some((entry) => entry.id === "weather" && entry.on) && core.weatherUrl(this.data.weather) !== "";
   }
 
+  /** 每日一言开着且允许联网抓取，并且非纯自定义源。 */
+  quoteWanted() {
+    const q = this.data.quote;
+    return this.isWidgetEnabled("quote") && q.online && q.source !== "custom";
+  }
+
+  isWidgetEnabled(id) {
+    const entry = this.data?.order?.find((e) => e.id === id);
+    return entry ? entry.on !== false : true;
+  }
+
   onunload() {
     for (const mount of [...this.mounts]) mount.destroy();
     this.mounts.clear();
     this.clearWallpaper();
     document.documentElement.style.removeProperty("--os-scrim-opacity");
     document.documentElement.style.removeProperty("--os-glass-tint");
+    document.documentElement.style.removeProperty("--os-glass-blur-px");
+    document.body.classList.remove("os-wallpaper-all");
+  }
+
+  notifyChanged() {
+    this.repaint();
+    this.app?.workspace?.trigger?.("l-os-widgets:changed", this.data);
   }
 
   /* ---------- Windows 聚焦壁纸 ---------- */
@@ -193,30 +221,31 @@ class LOSWidgets extends Plugin {
   /**
    * 玻璃浓度。和遮罩一样写到根节点：--os-glass 在 :root / body.theme-dark 上定义，
    * 它依赖的变量必须在那一层就有值，写到 .os-root 上它看不见。
-   *
-   * 这个滑块只管玻璃底色的浓淡。玻璃背后的扩散与亮度钳位不跟它走——那是字的底线，
-   * iOS 27 的「极清透」会把它一起放掉，这里不放：可读性不做成能滑到零的设置。
    */
   applyGlassTint() {
     const tint = core.glassTint(this.data.wallpaper.glassTint);
     document.documentElement.style.setProperty("--os-glass-tint", String(tint / 100));
   }
 
+  applyGlassBlur() {
+    const blur = core.glassBlurPx(this.data.wallpaper.blurPx);
+    document.documentElement.style.setProperty("--os-glass-blur-px", `${blur}px`);
+  }
+
+  applyWallpaperMode() {
+    document.body.classList.toggle("os-wallpaper-all", this.data.wallpaper.allAesthetics === true);
+  }
+
   /**
    * 把今天那张聚焦图挂到 --os-wallpaper 上。
-   *
-   * 这是这个插件第二次碰 Vault 之外的东西，但和天气不同：只读本地文件，
-   * 一个字节都不出门。整条路径上的每一步都可能不存在（没装 Windows、
-   * 没开聚焦、目录被清过、文件读不动），所以全程 try/catch，
-   * 失败就什么都不做——背景退回那两道渐变，界面照常。
    */
   applyWallpaper() {
     if (!this.data.wallpaper.on) { this.clearWallpaper(); return; }
     try {
       const today = day();
-      // 偏移来自「换一张」，只在当天有效——跨日由 core.wallpaperShift 归零，
-      // 这里不写回数据，免得一个只读的渲染路径顺手改了设置。
-      const picked = core.pickWallpaper(this.scanWallpapers(), today, core.wallpaperShift(this.data.wallpaper, today));
+      const pool = this.scanWallpapers();
+      this.wallpaperPoolCount = pool.length;
+      const picked = core.pickWallpaper(pool, today, core.wallpaperShift(this.data.wallpaper, today));
       if (!picked) { this.clearWallpaper(); return; }
       if (this.wallpaperPath === picked) return;   // 同一张，别重新读一遍几 MB
       const bytes = require("fs").readFileSync(picked);   // 只有选中那一张才整张读
@@ -225,10 +254,7 @@ class LOSWidgets extends Plugin {
       this.wallpaperUrl = url;
       this.wallpaperPath = picked;
       this.wallpaperDay = today;
-      // 挂在 body 上，靠继承传下去：挂件插件不该知道 .os-root 长什么样。
       document.body.style.setProperty("--os-wallpaper", `url("${url}")`);
-      // 第二个声明，和 --os-wallpaper 同进同出：告诉样式表「背后现在是一张照片」。
-      // 玻璃的亮度钳位挂在这个类上——没有照片时钳位反而会把暖燕麦底压成灰。
       document.body.classList.add("os-wallpaper-on");
     } catch (error) {
       console.error("聚焦壁纸未启用：", error.message);
@@ -323,6 +349,19 @@ class LOSWidgets extends Plugin {
         && Date.now() - (this.lastAttempt || 0) >= RETRY_AFTER) {
       this.fetchWeather().catch(() => {});
     }
+
+    // 跨日自动抓取新每日一言
+    const today = day();
+    if (this.quoteWanted() && this.data.quote.lastFetchDay !== today
+        && Date.now() - (this.lastQuoteAttempt || 0) >= RETRY_AFTER) {
+      this.fetchQuote(false).catch(() => {});
+    }
+
+    // 按设定的自动轮换间隔切换每日一言
+    const rotMin = Number(this.data.quote.autoRotateMinutes) || 0;
+    if (rotMin > 0 && Date.now() - (this.lastRotateAt || 0) >= rotMin * 60000) {
+      this.nextQuote();
+    }
   }
 
   /* ---------- 渲染 ---------- */
@@ -415,7 +454,9 @@ class LOSWidgets extends Plugin {
   }
 
   paint_quote(card) {
-    el(card, "p", "ow-quote-text", core.pickQuote(this.data.quote.lines, day()));
+    const { formatted } = this.currentQuote();
+    el(card, "p", "ow-quote-text", formatted.primary || core.pickQuote(this.data.quote.lines, day()));
+    if (formatted.secondary) el(card, "p", "ow-quote-sub", formatted.secondary);
   }
 
   paint_countdown(card) {
@@ -466,282 +507,229 @@ class LOSWidgets extends Plugin {
         if (!this.data.weather.cache) throw error;
       } finally {
         this.fetching = null;
-        this.repaint();
+        this.notifyChanged();
       }
       return this.data.weather.cache;
     })();
     return this.fetching;
   }
 
-  openSettings() { new WidgetSettings(this).open(); }
-}
+  /* ---------- 每日一言（联网抓取 + 中英轮替 + 双语对照） ---------- */
 
-/**
- * 设置弹窗。项目里没有一个插件用 PluginSettingTab，都是 Modal——
- * 这个跟着来，理由是挂件设置几乎总是从工作台右上角那个齿轮点进来的，
- * 而不是从 Obsidian 设置里翻五层找到。
- */
-class WidgetSettings extends Modal {
-  constructor(plugin) { super(plugin.app); this.p = plugin; }
-
-  onOpen() {
-    const root = this.contentEl;
-    root.classList.add("ow-settings");
-    el(root, "h2", "", "侧栏挂件");
-    el(root, "p", "ow-muted", "勾选要显示的挂件，箭头调顺序。位置按钮在三个地方之间轮换：导航上（品牌和导航之间）、导航下（导航和快速捕获之间那段空档）、页头（今日页标题那一行的右端，横着排）。");
-    this.renderOrder(el(root, "div", "ow-order"));
-    this.renderClock(el(root, "details", "ow-section"));
-    this.renderQuote(el(root, "details", "ow-section"));
-    this.renderCountdown(el(root, "details", "ow-section"));
-    this.renderWeather(el(root, "details", "ow-section"));
-    this.renderWallpaper(el(root, "details", "ow-section"));
-    const actions = el(root, "div", "ow-actions");
-    el(actions, "span", "ow-save-state").setAttribute("role", "status");
-    this.state = actions.querySelector(".ow-save-state");
-    btn(actions, "关闭", () => this.close(), "ow-primary");
+  getQuotePool() {
+    return core.buildQuotePool(this.data.quote);
   }
 
-  onClose() { this.contentEl.empty(); }
-
-  /** 每次改动都立即落盘并重画侧栏，所以这个弹窗没有「保存」按钮。 */
-  async commit(message = "已保存") {
-    try { await this.p.save(); this.p.repaint(); if (this.state) this.state.textContent = message; }
-    catch (error) { if (this.state) this.state.textContent = `未保存：${error.message}`; }
-  }
-
-  renderOrder(host) {
-    const draw = () => {
-      host.replaceChildren();
-      this.p.data.order.forEach((entry, index) => {
-        const row = el(host, "div", "ow-order-row");
-        const label = el(row, "label", "ow-order-label");
-        const box = el(label, "input");
-        box.type = "checkbox";
-        box.checked = entry.on;
-        box.setAttribute("aria-label", `显示${core.LABELS[entry.id]}挂件`);
-        box.onchange = () => { entry.on = box.checked; this.commit(); };
-        el(label, "span", "", core.LABELS[entry.id]);
-        const move = (delta) => {
-          const to = index + delta;
-          if (to < 0 || to >= this.p.data.order.length) return;
-          const list = this.p.data.order;
-          [list[index], list[to]] = [list[to], list[index]];
-          draw();
-          this.commit("顺序已保存");
-        };
-        // 三档轮换。按钮上的字就是它当前在哪，点一下去下一个地方。
-        // 三个取值仍然不值得一个下拉——读按钮上那两个字比展开一个列表快。
-        const slotHint = (id) => `${core.LABELS[entry.id]}：现在在${core.SLOT_LABELS[id]}，点击换到下一个位置`;
-        const place = btn(row, core.SLOT_LABELS[entry.slot], () => {
-          entry.slot = core.SLOTS[(core.SLOTS.indexOf(entry.slot) + 1) % core.SLOTS.length];
-          place.textContent = core.SLOT_LABELS[entry.slot];
-          place.setAttribute("aria-label", slotHint(entry.slot));
-          this.commit("位置已保存");
-        }, "ow-slot");
-        place.setAttribute("aria-label", slotHint(entry.slot));
-        btn(row, "↑", () => move(-1), "ow-move").setAttribute("aria-label", `${core.LABELS[entry.id]}上移`);
-        btn(row, "↓", () => move(1), "ow-move").setAttribute("aria-label", `${core.LABELS[entry.id]}下移`);
-      });
-    };
-    draw();
-  }
-
-  section(host, title, hint) {
-    el(host, "summary", "", title);
-    if (hint) el(host, "p", "ow-muted", hint);
-    return host;
-  }
-
-  renderClock(host) {
-    this.section(host, "时间");
-    const toggle = (label, key) => {
-      const wrap = el(host, "label", "ow-check");
-      const box = el(wrap, "input");
-      box.type = "checkbox";
-      box.checked = this.p.data.clock[key];
-      box.onchange = () => { this.p.data.clock[key] = box.checked; this.commit(); };
-      el(wrap, "span", "", label);
-    };
-    toggle("显示日期那一行", "date");
-    toggle("显示秒", "seconds");
-  }
-
-  renderQuote(host) {
-    this.section(host, "每日一言", "一行一句。同一天里显示的是同一句，换日才换——按日期取，不是随机。");
-    const area = el(host, "textarea", "ow-textarea");
-    area.value = this.p.data.quote.lines.join("\n");
-    area.rows = 6;
-    area.setAttribute("aria-label", "语录，每行一句");
-    area.onchange = () => {
-      const lines = area.value.split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 200);
-      this.p.data.quote.lines = lines.length ? lines : core.DEFAULT_QUOTES.slice();
-      area.value = this.p.data.quote.lines.join("\n");
-      this.commit(lines.length ? "已保存" : "清空后恢复了默认几句");
+  currentQuote() {
+    const pool = this.getQuotePool();
+    if (!pool.length) {
+      return {
+        item: null,
+        formatted: { primary: "", secondary: "", author: "", source: "", fullEn: "", fullZh: "", activeLang: "zh" },
+        index: 0,
+        total: 0,
+        fetching: Boolean(this.fetchingQuote),
+        error: this.quoteError || "",
+      };
+    }
+    const base = this.data.quote.cache?.length ? 0 : core.dayIndex(day(), pool.length);
+    const idx = (((base + (this.quoteCursor || 0)) % pool.length) + pool.length) % pool.length;
+    const item = pool[idx];
+    const formatted = core.formatQuoteDisplay(item, {
+      displayMode: this.data.quote.displayMode,
+      turn: this.quoteTurn || 0,
+    });
+    return {
+      item,
+      formatted,
+      index: idx,
+      total: pool.length,
+      fetching: Boolean(this.fetchingQuote),
+      error: this.quoteError || "",
     };
   }
 
-  renderCountdown(host) {
-    this.section(host, "倒计日", "自己填的日子。过去的日期也留着，会显示「已过 N 天」。");
-    const list = el(host, "div", "ow-count-editor");
-    const draw = () => {
-      list.replaceChildren();
-      this.p.data.countdown.items.forEach((item, index) => {
-        const row = el(list, "div", "ow-count-edit-row");
-        const name = el(row, "input", "ow-input");
-        name.value = item.name;
-        name.placeholder = "名称";
-        name.setAttribute("aria-label", "倒计日名称");
-        name.onchange = () => { item.name = name.value.trim().slice(0, 40); this.commit(); };
-        const date = el(row, "input", "ow-input");
-        date.type = "date";
-        date.value = item.date;
-        date.min = "0001-01-01";
-        date.max = "9999-12-31";
-        date.setAttribute("aria-label", "倒计日日期");
-        date.onchange = () => {
-          if (!core.validDate(date.value)) { date.value = item.date; new Notice("请选择有效日期。"); return; }
-          item.date = date.value;
-          this.commit();
-        };
-        btn(row, "删除", () => { this.p.data.countdown.items.splice(index, 1); draw(); this.commit("已删除"); }, "ow-quiet");
-      });
-      if (!this.p.data.countdown.items.length) el(list, "p", "ow-muted", "还没有倒计日。加一条，比如「期末考 · 2027-01-05」。");
-    };
-    draw();
-    btn(host, "＋ 加一条", () => {
-      if (this.p.data.countdown.items.length >= 20) { new Notice("最多 20 条。"); return; }
-      this.p.data.countdown.items.push({ name: "新倒计日", date: day() });
-      draw();
-      this.commit();
-    }, "ow-quiet");
-    const max = el(host, "label", "ow-check");
-    el(max, "span", "", "左栏最多显示");
-    const count = el(max, "input", "ow-input ow-number");
-    count.type = "number";
-    count.min = "1";
-    count.max = "8";
-    count.value = String(this.p.data.countdown.max);
-    count.setAttribute("aria-label", "左栏最多显示几条倒计日");
-    count.onchange = () => {
-      const value = Number(count.value);
-      if (!Number.isInteger(value) || value < 1 || value > 8) { count.value = String(this.p.data.countdown.max); new Notice("请输入 1 到 8 之间的整数。"); return; }
-      this.p.data.countdown.max = value;
-      this.commit();
-    };
-    el(max, "span", "", "条");
+  nextQuote() {
+    const pool = this.getQuotePool();
+    if (pool.length) {
+      this.quoteCursor = ((this.quoteCursor || 0) + 1) % pool.length;
+      this.quoteTurn = (this.quoteTurn || 0) + 1;
+    }
+    this.lastRotateAt = Date.now();
+    this.notifyChanged();
+    return this.currentQuote();
   }
 
-  renderWallpaper(host) {
-    this.section(host, "背景", "用 Windows 桌面聚焦的图片当工作台背景，每天换一张。只读本地文件，不联网、不上传。可见度可以自己调；没开聚焦或读不到时自动退回原来的渐变。玻璃浓度调的是卡片有多透：拖到最清透，字也照样认得出。");
-    const wrap = el(host, "label", "ow-check");
-    const box = el(wrap, "input");
-    box.type = "checkbox";
-    box.checked = this.p.data.wallpaper.on;
-    box.setAttribute("aria-label", "使用 Windows 聚焦图片作为背景");
-    box.onchange = () => {
-      this.p.data.wallpaper.on = box.checked;
-      visibility.disabled = !box.checked;
-      this.commit().then(() => this.p.applyWallpaper());
-    };
-    el(wrap, "span", "", "使用 Windows 聚焦图片");
-    const level = el(host, "label", "ow-check ow-wallpaper-visibility");
-    el(level, "span", "", "背景图可见度");
-    const visibility = el(level, "input", "ow-wallpaper-range");
-    visibility.type = "range";
-    visibility.min = "0";
-    visibility.max = "100";
-    visibility.step = "1";
-    visibility.value = String(this.p.data.wallpaper.visibility);
-    visibility.disabled = !box.checked;
-    visibility.setAttribute("aria-label", "背景图可见度百分比");
-    const value = el(level, "output", "ow-wallpaper-value", `${visibility.value}%`);
-    const preview = () => {
-      const percent = core.wallpaperVisibility(visibility.value);
-      this.p.data.wallpaper.visibility = percent;
-      visibility.value = String(percent);
-      value.textContent = `${percent}%`;
-      this.p.applyWallpaperVisibility();
-    };
-    visibility.oninput = preview;
-    visibility.onchange = () => { preview(); this.commit("背景可见度已保存"); };
-    // 玻璃浓度不跟着「使用聚焦图片」那个勾走：没有壁纸时卡片也是玻璃，只是背后透的是渐变。
-    const glass = el(host, "label", "ow-check ow-wallpaper-visibility");
-    el(glass, "span", "", "玻璃浓度");
-    el(glass, "span", "ow-range-end", "极清透");
-    const tint = el(glass, "input", "ow-wallpaper-range");
-    tint.type = "range";
-    tint.min = "0";
-    tint.max = "100";
-    tint.step = "1";
-    tint.value = String(core.glassTint(this.p.data.wallpaper.glassTint));
-    tint.setAttribute("aria-label", "玻璃浓度：0 极清透，100 全着色");
-    el(glass, "span", "ow-range-end", "全着色");
-    const tintValue = el(glass, "output", "ow-wallpaper-value", `${tint.value}%`);
-    const previewTint = () => {
-      const percent = core.glassTint(tint.value);
-      this.p.data.wallpaper.glassTint = percent;
-      tint.value = String(percent);
-      tintValue.textContent = `${percent}%`;
-      this.p.applyGlassTint();
-    };
-    tint.oninput = previewTint;
-    tint.onchange = () => { previewTint(); this.commit("玻璃浓度已保存"); };
-    btn(host, "换一张", async () => {
-      // 往后拨一格。此前这里只是把 wallpaperPath 清空再调一次 applyWallpaper，
-      // 而挑图是 (列表, 日期) 的纯函数——同一天怎么算都是同一张。
-      // 于是它重读了几 MB 的同一个文件、重建了一个 blob URL，界面一点没变，
-      // 还弹「已换一张」：唯一真正生效的是那句谎话。
-      const wallpaper = this.p.data.wallpaper;
-      if (!wallpaper.on) { new Notice("背景没有开着"); return; }
-      const before = this.p.wallpaperPath;
-      wallpaper.shiftDay = day();
-      wallpaper.shift = (Math.trunc(Number(wallpaper.shift)) || 0) + 1;
-      this.p.applyWallpaper();
-      if (!this.p.wallpaperPath) { new Notice("没找到可用的聚焦图片"); return; }
-      if (this.p.wallpaperPath === before) { new Notice("聚焦缓存里只有这一张横版图"); return; }
-      await this.commit("已换一张");
-    }, "ow-quiet");
+  prevQuote() {
+    const pool = this.getQuotePool();
+    if (pool.length) {
+      this.quoteCursor = (((this.quoteCursor || 0) - 1) + pool.length) % pool.length;
+      this.quoteTurn = Math.max(0, (this.quoteTurn || 0) - 1);
+    }
+    this.lastRotateAt = Date.now();
+    this.notifyChanged();
+    return this.currentQuote();
   }
 
-  renderWeather(host) {
-    this.section(host, "天气", "这是整个 Learning OS 唯一一处联网。请求发往 open-meteo.com，只带经纬度（降到两位小数，约 1 公里），不带任何标识，也不读库里的任何内容。");
-    const field = (label, key, placeholder) => {
-      const wrap = el(host, "label", "ow-check");
-      el(wrap, "span", "", label);
-      const input = el(wrap, "input", "ow-input");
-      input.value = this.p.data.weather[key] === null ? "" : String(this.p.data.weather[key]);
-      input.placeholder = placeholder;
-      input.setAttribute("aria-label", label);
-      return input;
-    };
-    const place = field("地名（只用于显示）", "place", "例如：米兰");
-    place.onchange = () => { this.p.data.weather.place = place.value.trim().slice(0, 24); this.commit(); };
-    const lat = field("纬度", "lat", "45.46");
-    const lon = field("经度", "lon", "9.19");
-    const applyCoords = () => {
-      const a = core.roundCoord(lat.value), o = core.roundCoord(lon.value);
-      if (a === null || o === null || Math.abs(a) > 90 || Math.abs(o) > 180) { new Notice("经纬度需要是数字，纬度 ±90、经度 ±180。"); return; }
-      this.p.data.weather.lat = a;
-      this.p.data.weather.lon = o;
-      this.p.data.weather.cache = null;
-      lat.value = String(a);
-      lon.value = String(o);
-      this.commit("坐标已保存").then(() => this.p.fetchWeather(true).catch((e) => new Notice(e.message)));
-    };
-    lat.onchange = applyCoords;
-    lon.onchange = applyCoords;
-    const minutes = field("刷新间隔（分钟）", "refreshMinutes", "60");
-    minutes.type = "number";
-    minutes.min = "10";
-    minutes.max = "720";
-    minutes.onchange = () => {
-      const value = Number(minutes.value);
-      if (!Number.isInteger(value) || value < 10 || value > 720) { minutes.value = String(this.p.data.weather.refreshMinutes); new Notice("请输入 10 到 720 之间的整数分钟。"); return; }
-      this.p.data.weather.refreshMinutes = value;
-      this.commit();
-    };
-    btn(host, "立即刷新", () => this.p.fetchWeather(true).then(() => this.commit("天气已更新")).catch((e) => new Notice(e.message)), "ow-quiet");
+  async fetchJson(url) {
+    const response = await requestUrl({ url, method: "GET" });
+    if (response?.json && typeof response.json === "object") return response.json;
+    if (typeof response?.text === "string" && response.text.trim()) return JSON.parse(response.text);
+    return null;
   }
+
+  async translateQuote(sentence, fromLang) {
+    if (!sentence || sentence.length > 220) return "";
+    try {
+      const pair = fromLang === "en" ? "en|zh-CN" : "zh-CN|en";
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(sentence)}&langpair=${encodeURIComponent(pair)}`;
+      const body = await this.fetchJson(url);
+      return core.translationFromMyMemory(body, sentence);
+    } catch {
+      return "";
+    }
+  }
+
+  async fetchShanbay() {
+    try {
+      const body = await this.fetchJson("https://apiv3.shanbay.com/weapps/dailyquote/quote/");
+      return core.quoteFromShanbay(body);
+    } catch {
+      return null;
+    }
+  }
+
+  async fetchIciba(dateStr = "") {
+    const qs = dateStr ? `?date=${encodeURIComponent(dateStr)}` : "";
+    for (const proto of ["https", "http"]) {
+      try {
+        const body = await this.fetchJson(`${proto}://open.iciba.com/dsapi/${qs}`);
+        const parsed = core.quoteFromIciba(body);
+        if (parsed) return parsed;
+      } catch { /* fallback next protocol */ }
+    }
+    return null;
+  }
+
+  async fetchHitokoto(needEn = true) {
+    try {
+      const body = await this.fetchJson("https://v1.hitokoto.cn/?c=d&c=i&c=k&encode=json");
+      const parsed = core.quoteFromHitokoto(body);
+      if (!parsed) return null;
+      if (needEn && !parsed.en) parsed.en = await this.translateQuote(parsed.zh, "zh");
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  async fetchEnglishQuote(needZh = true) {
+    let parsed = null;
+    try {
+      const body = await this.fetchJson("https://dummyjson.com/quotes/random");
+      parsed = core.quoteFromDummyJson(body);
+    } catch { /* try zenquotes */ }
+    if (!parsed) {
+      try {
+        const body = await this.fetchJson("https://zenquotes.io/api/random");
+        parsed = core.quoteFromZenQuotes(body);
+      } catch { /* ignore */ }
+    }
+    if (!parsed) return null;
+    if (needZh && !parsed.zh) parsed.zh = await this.translateQuote(parsed.en, "en");
+    return parsed;
+  }
+
+  pastDateString(daysBack) {
+    const d = new Date();
+    d.setDate(d.getDate() - Math.max(1, daysBack));
+    return day(d);
+  }
+
+  async fetchQuote(force = false) {
+    const q = this.data.quote;
+    if (!force && (!q.online || q.source === "custom")) return this.currentQuote();
+    if (!force && q.lastFetchDay === day() && q.cache.length > 0) return this.currentQuote();
+    if (this.fetchingQuote) return this.fetchingQuote;
+
+    this.lastQuoteAttempt = Date.now();
+    this.fetchingQuote = (async () => {
+      try {
+        const needPair = q.displayMode === "bilingual" || q.displayMode === "alternate";
+        const collected = [];
+        const step = this.quoteFetchStep || 0;
+        this.quoteFetchStep = step + 1;
+
+        if (q.source === "bilingual_daily") {
+          if (step === 0) {
+            const [s, ic] = await Promise.all([this.fetchShanbay(), this.fetchIciba()]);
+            if (s) collected.push(s);
+            if (ic) collected.push(ic);
+          } else {
+            const ic = await this.fetchIciba(this.pastDateString(step));
+            if (ic) collected.push(ic);
+            else {
+              const en = await this.fetchEnglishQuote(true);
+              if (en) collected.push(en);
+            }
+          }
+        } else if (q.source === "mixed") {
+          const item = step % 2 === 0
+            ? await this.fetchEnglishQuote(needPair || q.displayMode === "zh")
+            : await this.fetchHitokoto(needPair || q.displayMode === "en");
+          if (item) collected.push(item);
+        } else {
+          // auto：首次抓今日扇贝/词霸 + 一言；后续手动抓取在 英文名言+翻译 / 中文文学+翻译 / 往日词霸精译 间轮替
+          if (!force || step === 0) {
+            const [s, ic, hk] = await Promise.all([
+              this.fetchShanbay(),
+              this.fetchIciba(),
+              this.fetchHitokoto(needPair),
+            ]);
+            if (s) collected.push(s);
+            if (hk) collected.push(hk);
+            if (ic) collected.push(ic);
+          } else if (step % 3 === 1) {
+            const item = await this.fetchEnglishQuote(needPair || q.displayMode === "zh");
+            if (item) collected.push(item);
+          } else if (step % 3 === 2) {
+            const item = await this.fetchHitokoto(needPair || q.displayMode === "en");
+            if (item) collected.push(item);
+          } else {
+            const item = await this.fetchIciba(this.pastDateString(Math.floor(step / 3)));
+            if (item) collected.push(item);
+            else {
+              const fallback = await this.fetchEnglishQuote(true);
+              if (fallback) collected.push(fallback);
+            }
+          }
+        }
+
+        if (!collected.length) throw Error("未能连接语录接口，已保留本地精选双语");
+        q.cache = core.mergeQuoteCache(q.cache, collected, 30);
+        q.lastFetchDay = day();
+        this.quoteCursor = 0;
+        if (force) this.quoteTurn = (this.quoteTurn || 0) + 1;
+        this.lastRotateAt = Date.now();
+        this.quoteError = "";
+        await this.save();
+      } catch (error) {
+        this.quoteError = error?.message || String(error);
+        if (force) throw error;
+      } finally {
+        this.fetchingQuote = null;
+        this.notifyChanged();
+      }
+      return this.currentQuote();
+    })();
+    return this.fetchingQuote;
+  }
+
+  refreshQuote() {
+    return this.fetchQuote(true);
+  }
+
+  openSettings(tab = "appearance") { new WidgetSettings(this, tab).open(); }
 }
 
 module.exports = LOSWidgets;

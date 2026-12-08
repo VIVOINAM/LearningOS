@@ -53,6 +53,31 @@ function markStrong(root) {
   }
 }
 
+/** 把正文中的图号变成键盘可操作的入口，不改 Markdown 源文件。 */
+function markFigureReferences(root) {
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, 4);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    if (node.parentElement?.closest("a, button, code, pre, script, style, .lr-figure-ref, h1, h2, h3, h4, h5, h6")) continue;
+    const text = node.nodeValue, pattern = /图\s*(\d+)(?![\d.])/g;
+    if (!pattern.test(text)) continue;
+    pattern.lastIndex = 0;
+    const fragment = doc.createDocumentFragment();
+    let last = 0, match;
+    while ((match = pattern.exec(text))) {
+      fragment.append(doc.createTextNode(text.slice(last, match.index)));
+      const button = doc.createElement("button");
+      button.type = "button"; button.className = "lr-figure-ref"; button.dataset.figure = match[1]; button.textContent = match[0];
+      button.setAttribute("aria-label", `对照${match[0]}`);
+      fragment.append(button); last = match.index + match[0].length;
+    }
+    fragment.append(doc.createTextNode(text.slice(last)));
+    node.replaceWith(fragment);
+  }
+}
+
 function iconButton(parent, icon, label, action, cls = "") {
   const node = btn(parent, "", action, `lr-icon ${cls}`.trim(), (error) => new Notice(error.message));
   node.setAttribute("aria-label", label);
@@ -144,6 +169,7 @@ class ReadingRail {
       if (!ctx.sourcePath?.includes("/课堂笔记/") || root.closest?.(".lr-rail,.lr-side,.lr-figure-modal")) return;
       this.sections.set(root, ctx);
       markStrong(root);
+      markFigureReferences(root);
     });
     p.registerEvent(ws.on("editor-menu", (menu, editor, info) => {
       const m = this.mountOf(info?.leaf) || [...this.mounts.values()].find((mount) => mount.leaf.view === info);
@@ -175,16 +201,16 @@ class ReadingRail {
     // 第一版挂在 document 上，实机上一次都没收到。所以走 Obsidian 自己的按键作用域；
     // 窗口上的监听留作后备（没有 app.scope 的环境，比如视觉夹具）。
     // 有弹窗、菜单、补全框开着时让路，这一下 Esc 是关它们的。
-    const escape = () => {
+    // 作用域那一条在 main.js，和工作台合用：同一作用域里只有第一个 Esc 条目叫得到，所以这里不另注册，只给它叫 escape。
+    this.escape = () => {
       if (document.querySelector(".modal-container, .menu, .suggestion-container, .prompt")) return false;
+      for (const m of this.mounts.values()) if (m.contrastOpen) { this.setContrastOpen(m, false); return true; }
       for (const m of this.mounts.values()) if (m.compact && m.drawer) { m.drawer = false; this.layout(m); return true; }
       if (!this.immersive) return false;
       this.setImmersive(false);
       return true;
     };
-    const scoped = this.app.scope?.register?.([], "Escape", () => (escape() ? false : undefined));
-    if (scoped) p.register(() => this.app.scope.unregister(scoped));
-    const keydown = (event) => { if (event.key === "Escape") escape(); };
+    const keydown = (event) => { if (event.key === "Escape") this.escape(); };
     window.addEventListener("keydown", keydown, true);
     p.register(() => window.removeEventListener("keydown", keydown, true));
     ws.onLayoutReady(() => this.sync());
@@ -265,11 +291,13 @@ class ReadingRail {
     iconButton(tools, "panel-left-close", "收起阅读栏", () => this.setCollapsed(m, true));
     this.paintImmersive(m);
     this.paintPaged(m);
+    // 复习速刷：这一篇课堂笔记按六站抽查，开在工作台的复习速刷页、定位到这一篇。
+    if (this.p.openStudy) btn(toc, "复习速刷这一篇 ›", () => this.p.openStudy(m.path, "notereview"), "lr-study", (error) => new Notice(error.message));
 
     m.outline = el(toc, "nav", "lr-outline");
     m.outline.setAttribute("aria-label", "本篇目录");
 
-    const card = m.card = el(rail, "section", "lr-card");
+    const card = m.card = el(side, "section", "lr-card");
     card.hidden = true;
     card.setAttribute("aria-label", "本节题图");
     const head = el(card, "header", "lr-card-head");
@@ -278,19 +306,40 @@ class ReadingRail {
     m.cardContext = el(caption, "span", "lr-card-context");
     const cardTools = m.cardTools = el(head, "div", "lr-card-tools");
     m.pinButton = iconButton(cardTools, "pin", "钉住", () => this.togglePin(m));
+    iconButton(cardTools, "minus", "缩小题图", () => this.setZoom(m, (m.zoom || 1) / 1.25));
+    iconButton(cardTools, "plus", "放大题图", () => this.setZoom(m, (m.zoom || 1) * 1.25));
+    m.splitButton = iconButton(cardTools, "panel-right", "切换并排对照", () => { m.split = !m.split; m.splitNavOpen = false; this.layout(m); m.pager.soon(true); });
+    iconButton(cardTools, "x", "关闭对照", () => this.setContrastOpen(m, false));
     iconButton(cardTools, "maximize", "放大查看", () => m.shown && new FigureModal(this.app, this.zoomed(m), m.path).open());
     iconButton(cardTools, "locate", "回到原文", () => m.shown && this.jump(m, m.shown.line));
+    m.choices = el(card, "div", "lr-choices");
     m.cardBody = el(card, "div", "lr-card-body");
+    let dragImage = null;
+    listen(m.cardBody, "pointerdown", (event) => {
+      if ((m.zoom || 1) <= 1 || event.button !== 0 || !event.target.closest?.(".lr-fig-image")) return;
+      dragImage = { x: event.clientX, y: event.clientY, left: m.cardBody.scrollLeft, top: m.cardBody.scrollTop };
+      m.cardBody.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+    });
+    listen(m.cardBody, "pointermove", (event) => {
+      if (!dragImage) return;
+      m.cardBody.scrollLeft = dragImage.left - (event.clientX - dragImage.x);
+      m.cardBody.scrollTop = dragImage.top - (event.clientY - dragImage.y);
+    });
+    for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) listen(m.cardBody, name, () => { dragImage = null; });
     // 点卡里的哪张图就放大哪张（连同它的图注和引导语）。
     listen(m.cardBody, "click", (event) => {
-      if (!event.target.closest?.("img") || !m.shown) return;
-      const item = m.shown.items?.[Number(event.target.closest(".lr-fig")?.dataset.index)];
+      if (!event.target.closest?.("img") || !m.shown || (m.zoom || 1) > 1) return;
+      const item = m.renderedItems?.[Number(event.target.closest(".lr-fig")?.dataset.index)];
       new FigureModal(this.app, item ? { ...m.shown, markdown: M.itemMarkdown(item) } : m.shown, m.path).open();
     });
     m.cardNote = el(card, "p", "lr-card-note");
     m.empty = el(card, "p", "lr-empty");
     m.hint = el(rail, "p", "lr-hint", "图、公式、表格悬停时右上角有「钉住」，钉住的会一直留在这里。");
 
+    m.contrastBar = el(host, "div", "lr-contrast-bar");
+    m.pageChoices = el(m.contrastBar, "div", "lr-page-choices");
+    m.contrast = btn(m.contrastBar, "对照", () => this.setContrastOpen(m, !m.contrastOpen), "lr-contrast");
     m.reopen = iconButton(host, "panel-left-open", "显示阅读栏", () => this.setCollapsed(m, false), "lr-reopen");
     m.float = el(host, "button", "lr-pin-float");
     m.float.type = "button";
@@ -305,6 +354,40 @@ class ReadingRail {
       if (!m.frame) m.frame = host.ownerDocument.defaultView.requestAnimationFrame(() => { m.frame = 0; this.update(m); });
     }, { capture: true, passive: true });
     listen(host, "pointerover", (event) => this.hover(m, event));
+    listen(host, "click", (event) => {
+      const ref = event.target.closest?.(".markdown-reading-view .lr-figure-ref");
+      if (!ref) return;
+      event.preventDefault(); event.stopPropagation();
+      if (this.settings().pins[m.path]) { new Notice("请先取消固定，再查看其他图。"); return; }
+      if (!M.figureByNumber(m.doc, ref.dataset.figure)) { new Notice("找不到唯一对应的图注，请检查图号。"); return; }
+      m.directNumber = ref.dataset.figure; m.cardKey = null;
+      this.setContrastOpen(m, true); this.paintCard(m);
+    });
+    listen(host, "click", (event) => {
+      const image = event.target.closest?.(".markdown-reading-view img");
+      if (!image || this.settings().pins[m.path]) return;
+      const line = this.lineOf(m, image);
+      if (line == null) return;
+      const card = M.contrastCard(m.doc, M.activeIndex(m.doc.headings, line));
+      if (!card) return;
+      let src = image.closest(".internal-embed")?.getAttribute("src") || image.getAttribute("src") || "";
+      try { src = decodeURIComponent(src); } catch { /* 保留原路径 */ }
+      const figures = card.items.filter(item => item.kind !== "text");
+      const index = figures.findIndex(item => item.line === line || (M.imageIn(item.markdown)?.link && src.endsWith(M.imageIn(item.markdown).link)));
+      if (index < 0) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      m.directNumber = null; m.choiceIndex = card.index; m.lastContrastIndex = card.index;
+      this.update(m);
+      m.selectedCard = m.shown?.key; m.selectedFigure = index;
+      m.cardKey = null;
+      this.setContrastOpen(m, true); this.paintCard(m);
+    }, { capture: true });
+    listen(host, "click", (event) => {
+      if (!m.ambiguous || !event.target.closest?.(".markdown-reading-view h1, .markdown-reading-view h2, .markdown-reading-view h3, .markdown-reading-view h4, .markdown-reading-view h5, .markdown-reading-view h6")) return;
+      const line = this.lineOf(m, event.target);
+      const card = line == null ? null : M.contrastCard(m.doc, M.activeIndex(m.doc.headings, line));
+      if (card && m.pageCandidates.includes(card.index)) { m.choiceIndex = card.index; this.update(m); }
+    });
     listen(host, "pointerleave", () => this.hideFloatSoon(m));
     listen(m.float, "pointerenter", () => clearTimeout(m.floatTimer));
     // 「钉住」按下就算，而且按坐标判断，不看命中的是谁。实机上鼠标明明停在浮钮上，
@@ -341,7 +424,7 @@ class ReadingRail {
       if (m.three !== (mode === "three")) {
         m.three = mode === "three";
         // 三列时卡在右栏；否则回到左栏、目录下面、提示上面。
-        if (m.three) side.append(card); else rail.insertBefore(card, m.hint);
+        side.append(card);
         m.cardKey = null;
         if (m.doc) this.paintCard(m);
       }
@@ -382,7 +465,7 @@ class ReadingRail {
       this.applyWidth(m);
     });
 
-    m.pager = new Pager(host, { active: () => this.app.workspace.activeLeaf === leaf, renderer: () => leaf.view.previewMode?.renderer });
+    m.pager = new Pager(host, { active: () => this.app.workspace.activeLeaf === leaf, renderer: () => leaf.view.previewMode?.renderer, onPage: () => this.update(m) });
     this.page(m);
     this.rescan(m);
     return m;
@@ -398,6 +481,11 @@ class ReadingRail {
   rescan(m) {
     if (m.closed) return;
     m.doc = M.scan(this.text(m));
+    const oldPin = this.settings().pins[m.path];
+    if (oldPin?.markdown) {
+      const migrated = M.migratePin(m.doc, oldPin);
+      if (migrated) { this.settings().pins[m.path] = migrated; this.save(); }
+    }
     const key = JSON.stringify(m.doc.headings.map((h) => [h.heading, h.level, h.line]));
     // 标题变了，手动折叠记的下标就对不上了，一并清掉。
     if (key !== m.outlineKey) { m.outlineKey = key; m.overrides.clear(); m.foldKey = null; }
@@ -430,6 +518,37 @@ class ReadingRail {
     return null;
   }
 
+  visibleBlocks(m) {
+    const page = m.pager?.pageWindow();
+    if (!page || page.bottom <= page.top) return [];
+    const blocks = [];
+    for (const node of page.sizer.querySelectorAll("*")) {
+      const ctx = this.sections.get(node);
+      if (!ctx) continue;
+      let info;
+      try { info = ctx.getSectionInfo?.(node); } catch { continue; }
+      if (!info) continue;
+      const rect = node.getBoundingClientRect();
+      const height = Math.max(0, Math.min(page.bottom, rect.bottom) - Math.max(page.top, rect.top));
+      if (height >= 12) blocks.push({ line: info.lineStart, end: info.lineEnd ?? info.lineStart, height });
+    }
+    return blocks;
+  }
+
+  figureVisible(m, item) {
+    const page = m.pager?.pageWindow();
+    const link = M.imageIn(item?.markdown || "")?.link;
+    if (!page || !link) return false;
+    for (const img of page.sizer.querySelectorAll("img")) {
+      let src = img.closest(".internal-embed")?.getAttribute("src") || img.getAttribute("src") || "";
+      try { src = decodeURIComponent(src); } catch { /* 原样比较 */ }
+      if (!(src.endsWith(link) || link.endsWith(src.split("/").pop()))) continue;
+      const rect = img.getBoundingClientRect();
+      if (Math.min(page.bottom, rect.bottom) - Math.max(page.top, rect.top) >= 12) return true;
+    }
+    return false;
+  }
+
   update(m) {
     if (m.closed || !m.doc) return;
     m.top = this.topLine(m);
@@ -438,7 +557,32 @@ class ReadingRail {
     const jumped = m.jumped;
     if (jumped && jumped.top == null) jumped.top = m.top;
     else if (jumped && Math.abs(m.top - jumped.top) > 0.5) m.jumped = null;
-    this.paintActive(m, m.jumped ? m.jumped.index : M.activeIndex(m.doc.headings, m.top));
+    const fallback = M.activeIndex(m.doc.headings, m.top);
+    const blocks = this.visibleBlocks(m);
+    m.visible = blocks;
+    const active = M.visibleIndex(m.doc.headings, blocks, fallback);
+    this.paintActive(m, m.jumped ? m.jumped.index : active);
+    const candidates = [...new Set(blocks.map(b => M.contrastCard(m.doc, M.activeIndex(m.doc.headings, b.line))).filter(c => c?.kind === "problem").map(c => c.index))];
+    m.pageCandidates = candidates;
+    m.ambiguous = candidates.length > 1;
+    if (m.ambiguous) {
+      if (!candidates.includes(m.choiceIndex)) m.choiceIndex = candidates.includes(m.lastContrastIndex) ? m.lastContrastIndex : null;
+      m.contrastIndex = m.choiceIndex;
+    } else {
+      m.choiceIndex = null;
+      m.contrastIndex = m.activeIndex;
+      const card = M.contrastCard(m.doc, m.contrastIndex);
+      m.lastContrastIndex = card?.index ?? null;
+    }
+    const choiceKey = `${candidates.join(",")}:${m.choiceIndex}`;
+    if (choiceKey !== m.pageChoiceKey) {
+      m.pageChoiceKey = choiceKey;
+      m.pageChoices.replaceChildren();
+      if (m.ambiguous) for (const index of candidates) {
+        const button = btn(m.pageChoices, M.pageOf(m.doc.headings[index].heading).title, () => { m.choiceIndex = index; m.lastContrastIndex = index; this.update(m); }, "lr-choice");
+        button.setAttribute("aria-pressed", String(index === m.choiceIndex));
+      }
+    }
     this.paintCard(m);
   }
 
@@ -524,14 +668,37 @@ class ReadingRail {
    */
   shown(m) {
     const pin = this.settings().pins[m.path];
-    if (pin) return { kind: "pin", key: `pin\n${pin.line}\n${pin.markdown}`, title: `已钉住 · ${pin.label}`, markdown: pin.markdown, label: pin.label, context: M.pageOf(pin.context || "").title, line: pin.line, alt: this.altOf(pin.markdown) };
+    if (pin?.blockType) {
+      const resolved = M.resolveBlockReference(m.doc, pin);
+      return resolved
+        ? { kind: "pin", key: `block-ref\n${resolved.line}\n${resolved.markdown}`, title: `已固定 · ${pin.label}`, context: pin.heading, ...resolved }
+        : { kind: "pin", key: `block-missing\n${pin.heading}`, title: "固定位置不可用", context: pin.heading, line: pin.line, markdown: "原位置已变化或无法唯一定位，请取消固定后重新选择。" };
+    }
+    if (pin?.heading != null) {
+      const matches = m.doc.headings.map((h, i) => ({ h, i })).filter(({h}) => h.heading === pin.heading && h.level === pin.level);
+      const card = matches.length === 1 ? M.contrastCard(m.doc, matches[0].i) : null;
+      if (!card) return { kind: "pin", key: `missing\n${pin.heading}`, title: "固定位置不可用", context: pin.heading, line: pin.line, markdown: "原位置未找到或不唯一，请取消固定后重新选择。" };
+      const items = card.items.filter(x => x.kind !== "text");
+      const selected = items[pin.figure] || items[0];
+      const shownItems = selected ? [selected, ...card.items.filter(x => x.kind === "text")] : card.items;
+      return { kind: "pin", problem: card.kind === "problem", key: `pin-ref\n${card.index}\n${card.markdown}\n${pin.figure}`, title: "已固定", context: M.pageOf(card.heading).title, line: card.line, markdown: shownItems.map(M.itemMarkdown).join("\n\n"), items: shownItems };
+    }
+    if (pin) return { kind: "pin", key: `legacy\n${pin.line}`, title: "旧固定位置无法确认", markdown: "原位置未能唯一确认，请取消固定并重新选择。", context: M.pageOf(pin.context || "").title, line: pin.line };
+    if (m.directNumber) {
+      const f = M.figureByNumber(m.doc, m.directNumber);
+      if (f) {
+        const item = { kind: "figure", line: f.line, markdown: f.markdown, alt: f.alt, caption: f.caption, lead: "" };
+        return { kind: "direct", key: `figure-ref\n${f.line}\n${f.markdown}\n${f.caption}`, title: `图 ${m.directNumber}`, context: M.pageOf(f.section?.heading || "").title, line: f.line, markdown: M.itemMarkdown(item), items: [item] };
+      }
+      m.directNumber = null;
+    }
     if (this.settings().follow === false) return null;
-    const card = M.card(m.doc, m.activeIndex, m.top);
+    const card = m.contrastIndex == null ? null : M.contrastCard(m.doc, m.contrastIndex);
     if (!card) return null;
     const problem = card.kind === "problem", current = card.items[card.current] || card.items.find((item) => item.kind !== "text") || card.items[0];
     return {
-      kind: "follow", problem, key: `follow\n${card.index}\n${card.markdown}`,
-      title: M.cardTitle(card), markdown: card.markdown, items: card.items, current: card.current,
+      kind: "follow", problem, index: card.index, key: `follow\n${card.index}\n${card.markdown}`,
+      title: M.cardTitle(card), markdown: card.markdown, items: card.items, current: card.current, warning: card.referenceError,
       context: M.pageOf(card.heading).title, line: card.line,
       // 钉住：一道题钉整道题；讲授小节钉当前那张图或那段代码（连同图注和引导语）。
       pin: problem ? { markdown: card.markdown, label: "题目", line: card.line }
@@ -550,21 +717,27 @@ class ReadingRail {
   paintCard(m) {
     const shown = this.shown(m);
     const key = shown ? shown.key : `\n${m.three}`;
+    const firstFigure = shown?.items?.find(item => item.kind === "figure");
+    const onPage = firstFigure && this.figureVisible(m, firstFigure);
+    m.contrast.textContent = shown?.kind === "pin" ? `已固定：${shown.context || shown.title}`
+      : shown && onPage ? "图在本页" : shown ? `对照：${shown.context || shown.title}` : m.ambiguous ? "请选择本页题目" : "本节无对照";
     this.paintEmptyContext(m, shown);
     m.shown = shown;
-    if (key === m.cardKey) { this.paintCurrent(m, shown); return; }
+    if (key === m.cardKey) return;
     m.cardKey = key;
     m.currentKey = null;
     m.itemNodes = [];
     m.owner?.unload(); m.owner = null;
     // 三列时右边题图这一列一直在，没有图就说一句——收起会让正文忽宽忽窄、整篇重排。
     // 叠在左栏时卡片只在有东西可看时出现，免得把目录推来推去。
-    m.card.hidden = !shown && !m.three;
+    m.card.hidden = false;
     m.card.classList.toggle("is-empty", !shown);
-    m.cardTools.hidden = !shown;
+    m.cardTools.hidden = false;
+    m.pinButton.hidden = !shown;
+    m.choices.replaceChildren();
     m.empty.hidden = !!shown;
     // 提示只教一次：钉过一次之后就不再占地方。
-    m.hint.hidden = !!shown || m.three || !!this.settings().pinnedOnce;
+    m.hint.hidden = true;
     m.cardBody.classList.remove("is-cards", "is-multi", "is-figure");
     if (!shown) {
       m.cardBody.replaceChildren();
@@ -583,17 +756,29 @@ class ReadingRail {
     m.cardKind.textContent = shown.title;
     m.cardContext.textContent = shown.context;
     m.cardContext.hidden = !shown.context;
-    m.cardNote.textContent = shown.alt || "";
-    m.cardNote.hidden = !shown.alt;
+    m.cardNote.textContent = shown.warning || shown.alt || "";
+    m.cardNote.hidden = !m.cardNote.textContent;
     relabel(m.pinButton, shown.kind === "pin" ? "pin-off" : "pin", shown.kind === "pin" ? "取消钉住" : shown.problem ? "钉住这道题" : shown.pin?.label === "代码" ? "钉住这段代码" : "钉住这张图");
     m.owner = markdownOwner();
-    if (shown.items) this.paintItems(m, shown);
+    m.choices.replaceChildren();
+    if (shown.items) {
+      const figures = shown.items.filter(item => item.kind !== "text");
+      if (m.selectedCard !== shown.key) { m.selectedCard = shown.key; m.selectedFigure = 0; m.stemOpen = true; }
+      figures.forEach((item, index) => {
+        const label = item.caption?.replace(/[*_]/g, "").split(/[｜|]/)[0].trim() || item.alt || (item.kind === "code" ? `代码 ${index + 1}` : `图 ${index + 1}`);
+        const button = btn(m.choices, label, () => { m.selectedFigure = index; m.cardKey = null; this.paintCard(m); }, "lr-choice");
+        button.setAttribute("aria-pressed", String(index === m.selectedFigure));
+      });
+      const selected = figures[m.selectedFigure];
+      const stem = shown.items.filter(item => item.kind === "text");
+      this.paintItems(m, { ...shown, items: selected ? [selected, ...stem] : stem, current: 0 });
+    }
     else {
       m.cardBody.classList.toggle("is-figure", !!this.isImage(shown.markdown));
       renderMarkdown(this.app, m.owner, m.cardBody, shown.markdown, m.path);
     }
     m.cardBody.scrollTop = 0;
-    this.paintCurrent(m, shown);
+    // 不随正文滚动改变读者选中的图。
     // 换内容时淡入一下：跟随的卡会随翻页换掉，硬切会让人以为栏在闪。
     for (const node of [m.cardBody, m.cardNote]) {
       node.classList.remove("is-entering");
@@ -602,6 +787,11 @@ class ReadingRail {
     }
   }
   isImage(markdown) { const text = String(markdown || "").trim(); return !text.includes("\n") && M.imageIn(text); }
+  setZoom(m, value) {
+    m.zoom = Math.max(1, Math.min(4, value));
+    m.cardBody.style.setProperty("--lr-zoom", String(m.zoom));
+    m.cardBody.classList.toggle("is-zoomed", m.zoom > 1);
+  }
   /** 卡里一项一块：题面段落，或者「图 + 图注 + 引导语」。图撑满栏宽，从上往下排。 */
   paintItems(m, shown) {
     const body = m.cardBody;
@@ -609,6 +799,7 @@ class ReadingRail {
     body.classList.add("is-cards");
     body.classList.toggle("is-multi", shown.items.filter((item) => item.kind !== "text").length > 1);
     const render = (parent, tag, cls, markdown) => renderMarkdown(this.app, m.owner, el(parent, tag, cls), markdown, m.path);
+    m.renderedItems = shown.items;
     m.itemNodes = shown.items.map((item, index) => {
       if (item.kind === "text") { const node = el(body, "div", "lr-stem"); renderMarkdown(this.app, m.owner, node, item.markdown, m.path); return node; }
       const node = el(body, "figure", item.kind === "code" ? "lr-fig lr-code" : "lr-fig");
@@ -625,6 +816,16 @@ class ReadingRail {
       if (item.lead) render(node, "div", "lr-fig-text", item.lead);
       return node;
     });
+    if (shown.problem) {
+      const stems = m.itemNodes.filter(node => node.classList.contains("lr-stem"));
+      if (stems.length) {
+        const details = el(body, "details", "lr-stem-details");
+        details.open = !!m.stemOpen;
+        el(details, "summary", "", "题面");
+        stems.forEach(node => details.append(node));
+        details.addEventListener("toggle", () => { m.stemOpen = details.open; });
+      }
+    }
   }
   /** 几张图时，滚过的最后一张一圈蓝；换了当前那张，就把它挪到卡顶。 */
   paintCurrent(m, shown) {
@@ -652,7 +853,11 @@ class ReadingRail {
   togglePin(m) {
     const pins = this.settings().pins;
     if (pins[m.path]) delete pins[m.path];
-    else if (m.shown) {
+    else if (m.shown?.kind === "direct") return this.setPin(m, m.shown.items[0].markdown, m.shown.line, "图");
+    else if (m.shown?.index != null && m.doc.headings[m.shown.index]) {
+      const h = m.doc.headings[m.shown.index];
+      pins[m.path] = { heading: h.heading, level: h.level, line: h.line, figure: m.selectedFigure || 0 };
+    } else if (m.shown) {
       const pin = m.shown.pin || { markdown: m.shown.markdown, label: kindOf(m.shown.markdown), line: m.shown.line };
       pins[m.path] = { ...M.pinValue(pin.markdown, pin.label, pin.line), context: m.shown.context };
     }
@@ -662,10 +867,17 @@ class ReadingRail {
   }
   setPin(m, markdown, line, label = kindOf(markdown)) {
     const context = m.doc.headings.filter((h) => h.line <= line).at(-1)?.heading || "";
-    this.settings().pins[m.path] = { ...M.pinValue(markdown, label, line), context };
+    const index = M.activeIndex(m.doc.headings, line);
+    const h = m.doc.headings[index];
+    if (label === "题目" && h && M.isProblem(m.doc, index)) {
+      this.settings().pins[m.path] = { heading: h.heading, level: h.level, line: h.line, figure: 0 };
+    } else {
+      const reference = M.blockReference(m.doc, line, markdown);
+      if (!reference) throw Error("无法唯一定位这段内容，请选择同一段内的文字，或固定整个块。");
+      this.settings().pins[m.path] = { ...reference, label, line };
+    }
     this.settings().pinnedOnce = true;
-    this.setCollapsed(m, false, false);
-    if (m.compact) { m.drawer = true; this.layout(m); }
+    this.setContrastOpen(m, true);
     m.cardKey = null;
     this.paintCard(m);
     return this.save();
@@ -739,17 +951,43 @@ class ReadingRail {
 
   // ---- 布局与沉浸 --------------------------------------------------------
 
-  hidden(m) { return m.compact ? !m.drawer : !!this.settings().collapsed; }
+  setContrastOpen(m, on) {
+    if (on && !m.contrastOpen && m.doc) {
+      m.savedFold = { overrides: new Map(m.overrides), expandAll: m.expandAll, key: m.outlineKey };
+      const levels = m.doc.headings.filter(h => h.level > 1).map(h => h.level);
+      const level = levels.length ? Math.min(...levels) : 1;
+      m.doc.headings.forEach((h, i) => {
+        if (h.level === level && m.doc.headings[i + 1]?.level > h.level) m.overrides.set(i, true);
+      });
+      m.expandAll = false; m.foldKey = null; this.paintActive(m, m.activeIndex);
+    } else if (!on && m.contrastOpen) {
+      if (m.savedFold?.key === m.outlineKey) { m.overrides = m.savedFold.overrides; m.expandAll = m.savedFold.expandAll; }
+      m.savedFold = null; m.foldKey = null; this.paintActive(m, m.activeIndex);
+      m.split = false; m.directNumber = null;
+    }
+    m.contrastOpen = on;
+    this.layout(m);
+    m.pager?.soon();
+  }
+  hidden(m) { return m.three && m.split && m.contrastOpen ? !m.splitNavOpen : m.contrastOpen && !m.split && !m.compact ? false : m.compact ? !m.drawer : !!this.settings().collapsed; }
   setCollapsed(m, collapsed, persist = true) {
+    if (m.three && m.split && m.contrastOpen) { m.splitNavOpen = !collapsed; this.layout(m); m.pager.soon(true); return; }
     if (m.compact) { m.drawer = !collapsed; this.layout(m); return; }
+    if (collapsed && m.contrastOpen && !m.split) this.setContrastOpen(m, false);
     this.settings().collapsed = collapsed;
     for (const mount of this.mounts.values()) this.layout(mount);
     if (persist) return this.save();
   }
   layout(m) {
     const hidden = this.hidden(m);
+    const inRail = !!m.contrastOpen && !m.split && !m.compact;
+    const parent = inRail ? m.rail : m.host;
+    if (m.side.parentElement !== parent) parent.append(m.side);
+    m.host.classList.toggle("lr-contrast-in-rail", inRail);
     m.host.classList.toggle("lr-compact", !!m.compact);
-    m.host.classList.toggle("lr-three", !!m.three);
+    m.host.classList.toggle("lr-three", !!m.three && !!m.split && !!m.contrastOpen);
+    m.host.classList.toggle("lr-contrast-open", !!m.contrastOpen);
+    m.host.classList.toggle("lr-contrast-split", !!m.split);
     m.host.classList.toggle("lr-collapsed", hidden);
     m.reopen.hidden = !hidden;
     if (hidden) this.hideFloat(m);
@@ -884,8 +1122,8 @@ class ReadingRail {
     m.owner?.unload();
     m.resizeObserver?.disconnect();
     for (const fn of m.cleanups) fn();
-    m.rail.remove(); m.side.remove(); m.reopen.remove(); m.float.remove();
-    m.host.classList.remove("lr-host", "lr-compact", "lr-three", "lr-collapsed");
+    m.rail.remove(); m.side.remove(); m.reopen.remove(); m.float.remove(); m.contrastBar.remove();
+    m.host.classList.remove("lr-host", "lr-compact", "lr-three", "lr-collapsed", "lr-contrast-open", "lr-contrast-split", "lr-contrast-in-rail");
     for (const name of ["--lr-width", "--lr-nav", "--lr-fig"]) m.host.style.removeProperty(name);
     m.host.closest(".workspace-leaf")?.classList.remove("lr-leaf");
   }

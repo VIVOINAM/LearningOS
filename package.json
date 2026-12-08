@@ -1,11 +1,13 @@
 {
   "name": "l-os-workbench-dev",
   "private": true,
-  "version": "7.7.1",
+  "version": "8.2.0",
   "description": "Learning OS 插件开发与发布",
   "scripts": {
     "test": "node tools/test.js",
-    "test:node": "node --test",
+    "test:node": "node tools/test.js",
+    "test:workspace": "node tools/workspace-check.cjs",
+    "test:list": "node tools/workspace-check.cjs --list",
     "check": "node tools/check.js",
     "build": "node tools/build.js",
     "smoke": "node tools/smoke.js",
@@ -17,6 +19,6 @@
     "smoke:owners": "node tools/smoke-owners.js",
     "test:visual": "node tools/smoke-visual.cjs",
     "test:legibility": "node tools/legibility.cjs",
-    "test:reading": "node tools/reading-rail-visual.cjs"
+    "test:reading": "node tools/reading-contrast-visual.cjs"
   }
 }

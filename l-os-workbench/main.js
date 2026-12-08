@@ -2,6 +2,9 @@
 const { Plugin, Modal, Notice, parseYaml, loadMathJax, MarkdownRenderer, Component } = require('obsidian');
 const {openReading}=require('../shared/open-reading');
 const {ensureFile} = require('../shared/vault-utils');
+const {coalescedJob} = require('../shared/coalesced-job');
+const FormulaInput = require('../shared/formula-input');
+const PracticeStore = require('./practice-store');
 const {el, btn: domBtn} = require('../shared/dom');
 const {ReadingFlow} = require('./reading-flow');
 const {ReadingRail} = require('./reading-rail');
@@ -14,7 +17,9 @@ const {measureNote} = require('./note-pages');
 const CI = require('./course-index');
 const {focusExplorerFolder} = require('./focus-explorer');
 const WB = require('./webeep-sync');
+const { WeBeepGuideModal } = require('./webeep-guide-modal');
 const { ConsoleView, NAV: NAV_TABS, NAV_KEYS, LEAF_LABELS, LEAVES } = require("./console-view.js");
+const HomeBridge = require("./home-bridge.js");
 // A bundled fallback keeps the workbench compatible when the standalone timer plugin is disabled.
 const T = require("../shared/disabled-timer.js");
 const VIEW = 'l-os-workbench';
@@ -176,6 +181,19 @@ class LOSWorkbench extends Plugin {
     this.views = new Set(); this.queue = Promise.resolve(); this.writeQueue = Promise.resolve();
     // 插件停用或重载时停掉还在等书签的 WeBeep 同步（它占着 8765 端口）。
     this.register(() => WB.stop());
+    const formulaInput = FormulaInput.install({auto: true});
+    this.register(() => formulaInput.dispose());
+    this.addCommand({id: 'formula-keyboard', name: '打开公式键盘', callback: () => {
+      if (formulaInput.openLast()) return;
+      const view = this.app.workspace.activeEditor;
+      const editor = view && view.editor;
+      if (!editor) { new Notice('先点一个输入框，或将光标放在笔记中。'); return; }
+      const from = editor.getCursor('from'), to = editor.getCursor('to');
+      const before = editor.getRange({line: 0, ch: 0}, from).replace(/\\\$/g, '');
+      const inMath = ((before.match(/\$\$/g) || []).length % 2) || ((before.replace(/\$\$/g, '').match(/\$/g) || []).length % 2);
+      formulaInput.openEditor({name: '公式键盘 · 笔记', value: editor.getSelection(), mode: 'latex',
+        apply: latex => editor.replaceRange(inMath ? latex : '$' + latex + '$', from, to), focus: () => editor.focus()});
+    }});
     this.rawData = Object.assign(
       {
         timer: T.initial(),
@@ -218,6 +236,8 @@ class LOSWorkbench extends Plugin {
     // 接管 l-os-iteration 的唯一入口。日志改为构建产物后那个插件只剩这个按钮，
     // 不值得为它留一个插件；这里只加命令，不加 ribbon 图标和导航项。
     this.addCommand({id:'versions', name:'打开版本迭代', callback:()=>this.openVersionLog()});
+    this.addCommand({id:'webeep-sync', name:'同步 WeBeep（启动 / 停止）', callback:()=>{ try { this.toggleWeBeep(); } catch (e) { new Notice(e.message || String(e)); } }});
+    this.addCommand({id:'webeep-guide', name:'打开 WeBeep 同步说明与记录', callback:()=>this.openWeBeepGuide()});
     // 五个顶层入口拿 Alt+1–5。6.3 之前是十项占满 Alt+1–9 加 Alt+0，
     // 而其中几项（疑问常年 1 条）根本不值得一个快捷键。
     NAV_TABS.forEach(([id, label]) => {
@@ -234,7 +254,10 @@ class LOSWorkbench extends Plugin {
     const tops = new Set(NAV_TABS.map(([id]) => id));
     for (const id of LEAVES) {
       if (tops.has(id)) continue;
-      this.addCommand({id: `go-${id}`, name: `切换到「${LEAF_LABELS[id]}」`, callback: () => this.goTab(id)});
+      // 知识地图 7.11.0 并进学习、不占侧栏了，Alt+4 照旧跟着它（NAV_KEYS 按 id 记）。
+      this.addCommand({id: `go-${id}`, name: `切换到「${LEAF_LABELS[id]}」`,
+        ...(id in NAV_KEYS ? {hotkeys: [{modifiers:['Alt'], key:String(NAV_KEYS[id])}]} : {}),
+        callback: () => this.goTab(id)});
     }
     // Bind directly to rendered Markdown links. Obsidian otherwise treats the
     // hash as a heading link in the current note instead of opening this view.
@@ -265,19 +288,29 @@ class LOSWorkbench extends Plugin {
       this.beginReading(file).catch(console.error);
       this.study?.attachFile?.(file)?.catch?.(error => new Notice(error.message));
     }));
-    this.status = this.addStatusBarItem(); this.status.onclick = () => this.returnHome().catch(e=>new Notice(e.message));
+    this.status = this.addStatusBarItem(); this.status.onclick = () => this.activate().catch(e=>new Notice(e.message));
     const readingControls=this.addStatusBarItem(); readingControls.classList.add('cw-reading-controls');
     this.readingToggle=button(readingControls,'暂停',()=>this.resumeReading(),'cw-link');
     this.readingStop=button(readingControls,'结束',()=>this.stop(),'cw-link');
-    button(readingControls,'⌂ 工作台',()=>this.returnHome(),'cw-link');
+    this.homeStatusBtn=button(readingControls,'⌂ 主页',()=>{
+      const dc=this.app.plugins.getPlugin('dashboard-canvas');
+      return dc?.openAsHomepage ? dc.openAsHomepage(false) : this.returnHome();
+    },'cw-link');
     this.registerInterval(window.setInterval(() => this.tickViews(), 1000));
     this.registerEvent(this.app.workspace.on('l-os-focus:finished', session => this.readingFlow.finished(session)));
     this.registerEvent(this.app.workspace.on('l-os-focus:finished', () => this.run(async()=>{await this.flushLogs();await this.syncDailySummary();await this.refresh();})));
     this.registerEvent(this.app.workspace.on('l-os-focus:changed', () => this.tickViews()));
-    let debounce;
-    const changed = () => { clearTimeout(debounce); debounce = setTimeout(()=>this.run(async()=>{ await this.syncDailySummary(); await this.refresh(); }).catch(console.error), 250); };
-    for (const event of ['modify','create','delete','rename']) this.registerEvent(this.app.vault.on(event, ()=>changed()));
-    this.registerEvent(this.app.metadataCache.on('changed', changed)); this.register(()=>clearTimeout(debounce));
+    const refreshJob = coalescedJob(fn => this.run(fn), async () => { await this.syncDailySummary(); await this.refresh(); });
+    const changed = (file, oldPath) => {
+      // 即使同一毫秒内连续存档，文件事件也会使对应缓存失效。
+      for (const path of [file?.path, oldPath]) {
+        if (typeof path === 'string' && path.startsWith('03 知识库/练习/') && path.endsWith('.json'))
+          PracticeStore.invalidateRecord(this, path.slice('03 知识库/练习/'.length, -5));
+      }
+      refreshJob.schedule();
+    };
+    for (const event of ['modify','create','delete','rename']) this.registerEvent(this.app.vault.on(event, changed));
+    this.registerEvent(this.app.metadataCache.on('changed', file => changed(file))); this.register(()=>refreshJob.dispose());
     // 课堂笔记改过之后重新量页数：写满两页就勾掉那条「总结笔记」任务。
     // 打字时 Obsidian 每隔两秒存一次，等停手三秒再量，不在打字的时候排版一整篇。
     this.pageTimers = new Map();
@@ -308,18 +341,58 @@ class LOSWorkbench extends Plugin {
     // 课堂笔记：粘贴 / 拖进来的图片存进这门课自己的「附件」，复制来的 \(…\) \[…\] 改成 $ 写法。
     this.registerEvent(this.app.workspace.on('editor-paste', (evt, editor, info) => this.classNotePaste(evt, editor, info)));
     this.registerEvent(this.app.workspace.on('editor-drop', (evt, editor, info) => this.classNoteDrop(evt, editor, info)));
-    // 行动页的任务卡、学习进展的笔记卡：Esc 关掉。只在工作台是当前标签、页上真开着卡、没有弹窗菜单时接手。
+    // 行动页的任务卡、学习进展的笔记卡：Esc 关掉；练习页铺满时 Esc 退出铺满。只在工作台是当前标签、页上真开着卡（真铺满着）、没有弹窗菜单时接手。
     const closeCard = () => {
       if (document.querySelector('.modal-container, .menu, .suggestion-container, .prompt')) return false;
       const view = this.app.workspace.activeLeaf?.view;
-      return !!(view && this.views.has(view) && ['tasks', 'outcomes'].includes(view.tab) && view.closeTaskCard?.());
+      if (!view || !this.views.has(view)) return false;
+      if (view.tab === 'practice') return !!view.exitPracticeFull?.();
+      // 研读实验室（已取代原研读模块）：铺满时 Esc 退出铺满。
+      if (view.tab === 'notestudy') return !!view.exitStudyLabFull?.();
+      // 复习速刷（六站）：抽屉开着先收抽屉，一站里回路线，路线页再退出铺满（view.studyEscape）。
+      if (view.tab === 'notereview') return !!view.studyEscape?.();
+      return !!(['tasks', 'outcomes'].includes(view.tab) && view.closeTaskCard?.());
     };
-    const escape = this.app.scope?.register?.([], 'Escape', () => (closeCard() ? false : undefined));
+    // 根 Scope 里 Esc 只能有这一条：Scope.handleKey 碰到第一个指定了键的条目就返回，不看它返回什么（Obsidian 1.15 源码）。
+    // 阅读栏原来自己注册一条排在前面，closeCard 一直轮不到（2026-11-04 实测）。当前标签有东西可收先收，没有再交给阅读栏。
+    const escape = this.app.scope?.register?.([], 'Escape', () => (closeCard() || this.readingRail?.escape?.() ? false : undefined));
     if (escape) this.register(() => this.app.scope.unregister(escape));
+    // 练习页铺满（7.8.1）：细栏上有按钮，Esc 也能退；这条命令给想绑快捷键的。
+    this.addCommand({id:'practice-full', name:'练习：铺满（开 / 关）', checkCallback:checking=>{
+      const view=this.app.workspace.activeLeaf?.view;
+      if(!view||!this.views.has(view)||view.tab!=='practice'||!view.togglePracticeFull)return false;
+      if(!checking)Promise.resolve(view.togglePracticeFull()).catch(e=>new Notice(e.message));
+      return true;
+    }});
+    // 研读实验室铺满：细栏上有按钮，Esc 也能退；这条命令给想绑快捷键的。
+    this.addCommand({id:'studylab-full', name:'研读实验室：铺满（开 / 关）', checkCallback:checking=>{
+      const view=this.app.workspace.activeLeaf?.view;
+      if(!view||!this.views.has(view)||view.tab!=='notestudy'||!view.toggleStudyLabFull)return false;
+      if(!checking)Promise.resolve(view.toggleStudyLabFull()).catch(e=>new Notice(e.message));
+      return true;
+    }});
+    // 复习速刷：当前打开的课堂笔记按六站抽查。翻页阅读器栏顶的「复习速刷这一篇 ›」也走 openStudy。
+    this.addCommand({id:'review-note', name:'课堂笔记：复习速刷这一篇', checkCallback:checking=>{
+      const file=this.app.workspace.getActiveFile?.();
+      if(!CN.isClassNote(file?.path))return false;
+      if(!checking)this.openStudy(file.path,'notereview').catch(e=>new Notice(e.message));
+      return true;
+    }});
     this.addCommand({id:'class-note', name:'打开今天的课堂笔记', callback:()=>this.openCurrentClassNote().catch(e=>new Notice(e.message))});
     this.addCommand({id:'normalize-math', name:'把当前笔记的公式改成 Obsidian 写法', editorCallback:editor=>this.normalizeEditorMath(editor)});
+    this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.syncPracticeStatusBar()));
+    this.registerEvent(this.app.workspace.on('layout-change', () => this.syncPracticeStatusBar()));
+    this.register(() => {
+      for (const doc of this._prStatusDocs || []) doc?.body?.classList?.remove('os-pr-hide-status');
+      this._prStatusDocs?.clear?.();
+      if (typeof document !== 'undefined') document.body?.classList?.remove('os-pr-hide-status');
+    });
     this.app.workspace.onLayoutReady(() => this.loadMathPreamble());
-    this.app.workspace.onLayoutReady(() => this.run(async () => { await this.flushLogs(); await this.syncDailySummary(); await this.activate(); }));
+    this.app.workspace.onLayoutReady(() => this.run(async () => {
+      await this.flushLogs();
+      await this.syncDailySummary();
+      if (!this.app.plugins.enabledPlugins?.has('dashboard-canvas')) await this.activate();
+    }));
   }
   run(fn) { const next = this.queue.then(fn); this.queue = next.catch(e=>{ console.error(e); new Notice(`工作台：${e.message}`); }); return next; }
   async addPlan(text, info = {}) {
@@ -396,8 +469,7 @@ class LOSWorkbench extends Plugin {
     if (!(await focusExplorerFolder(target)) && process.platform === 'win32') new Notice('文件夹已打开，但未能将窗口切到最前面');
   }
   async openTextbooks() {
-    await this.activate();
-    for (const view of this.views) await view.setTab('books');
+    await this.goTab('books');
   }
   async openTextbook(file) {
     if(!isTextbook(file)||!this.app.vault.getAbstractFileByPath(file.path)) throw Error('教材已移动或删除，请重新选择。');
@@ -433,13 +505,71 @@ class LOSWorkbench extends Plugin {
     this.writeQueue = next.catch(() => {});
     return next;
   }
-  /** 打开工作台并切到指定页，供导航命令使用。 */
-  async goTab(id) {
+  hasFusedHome() {
+    return !!this.app?.plugins?.getPlugin?.('dashboard-canvas');
+  }
+  async openFusedHome(sourceLeaf = this.app.workspace.activeLeaf) {
+    for (const view of this.views) await view.flushEdits?.();
+    const dc = this.app.plugins.getPlugin('dashboard-canvas');
+    if (!dc) return this.activate();
+    const existing = this.app.workspace.getLeavesOfType('dashboard-canvas-view')[0];
+    if (existing) {
+      this.app.workspace.revealLeaf(existing);
+      if (sourceLeaf && sourceLeaf !== existing && sourceLeaf.view?.getViewType?.() === VIEW) {
+        sourceLeaf.detach();
+      }
+      return existing;
+    }
+    const leaf =
+      sourceLeaf && sourceLeaf.view?.getViewType?.() === VIEW
+        ? sourceLeaf
+        : this.app.workspace.getLeaf(false);
+    await leaf.setViewState({ type: 'dashboard-canvas-view', active: true });
+    this.app.workspace.revealLeaf(leaf);
+    return leaf;
+  }
+  /** 打开工作台并切到指定页，供导航命令与融合首页直达使用。 */
+  async goTab(id, opts = {}) {
+    if (this.hasFusedHome() && id === 'today') {
+      return this.openFusedHome();
+    }
+    if (this.hasFusedHome()) {
+      const active = this.app.workspace.activeLeaf;
+      const activeType = active?.view?.getViewType?.();
+      let leaf = opts.newTab ? null : this.app.workspace.getLeavesOfType(VIEW)[0];
+      if (!opts.newTab && !leaf && activeType === 'dashboard-canvas-view') {
+        leaf = active;
+      }
+      this.data.consoleTab = id;
+      if (opts.courseId) this.data.learnCourse = opts.courseId;
+      if (opts.practiceKey) this.data.practiceKey = opts.practiceKey;
+      const hadView = leaf?.view?.getViewType?.() === VIEW;
+      if (!leaf) leaf = this.app.workspace.getLeaf('tab');
+      if (!hadView) {
+        await leaf.setViewState({ type: VIEW, state: { tab: id }, active: true });
+      }
+      await this.app.workspace.revealLeaf(leaf);
+      const view = leaf.view;
+      if (view?.setTab) {
+        if (opts.courseId) view.learnState = { ...(view.learnState || {}), course: opts.courseId };
+        if (opts.practiceKey) view.practiceState = { ...(view.practiceState || {}), key: opts.practiceKey };
+        if (hadView && (view.tab !== id || opts.courseId || opts.practiceKey)) await view.setTab(id);
+      }
+      return view;
+    }
+    const existing = this.app.workspace.getLeavesOfType(VIEW)[0];
+    if (!existing) this.data.consoleTab = id;
     await this.activate();
     const view = this.app.workspace.getLeavesOfType(VIEW)[0]?.view;
-    if (view?.setTab) await view.setTab(id);
+    if (view?.setTab && (existing || view.tab !== id)) await view.setTab(id);
+    return view;
   }
-  async activate() { let leaf = this.app.workspace.getLeavesOfType(VIEW)[0]; if (!leaf) { leaf = this.app.workspace.getLeaf('tab'); await leaf.setViewState({type:VIEW, active:true}); } await this.app.workspace.revealLeaf(leaf); }
+  async activate() {
+    if (this.hasFusedHome()) return this.openFusedHome();
+    let leaf = this.app.workspace.getLeavesOfType(VIEW)[0];
+    if (!leaf) { leaf = this.app.workspace.getLeaf('tab'); await leaf.setViewState({type:VIEW, active:true}); }
+    await this.app.workspace.revealLeaf(leaf);
+  }
   returnHome(sourceLeaf=this.app.workspace.activeLeaf) {
     if(this.returning)return this.returning;
     const sourceView=sourceLeaf?.view,sourceFile=sourceView?.file;
@@ -448,9 +578,14 @@ class LOSWorkbench extends Plugin {
       this.readingFlow.dismiss();
       if(this.data.timer.status==='running')await this.focusOwner().dispatch('pause');
       await this.study?.checkpoint(sourceLeaf);
-      await this.activate();
-      for(const view of this.views)await view.setTab('today');
-      if(sourceLeaf&&sourceView?.getViewType?.()!==VIEW&&sourceLeaf.view===sourceView&&sourceView?.file===sourceFile)sourceLeaf.detach();
+      if (this.hasFusedHome()) {
+        await this.openFusedHome(sourceLeaf);
+        if(sourceLeaf&&sourceView?.getViewType?.()!==VIEW&&sourceView?.getViewType?.()!=='dashboard-canvas-view'&&sourceLeaf.view===sourceView&&sourceView?.file===sourceFile)sourceLeaf.detach();
+      } else {
+        await this.activate();
+        for(const view of this.views)await view.setTab('today');
+        if(sourceLeaf&&sourceView?.getViewType?.()!==VIEW&&sourceLeaf.view===sourceView&&sourceView?.file===sourceFile)sourceLeaf.detach();
+      }
       await this.refresh();
     })();
     this.returning=run.finally(()=>{this.returning=null;});return this.returning;
@@ -478,7 +613,7 @@ class LOSWorkbench extends Plugin {
   }
   open(path) {return openReading(this.app,path);}
   async refresh() { await Promise.all([...this.views].map(v=>v.refresh())); }
-  tickViews() { this.bindOwners(); this.study?.settle(); if(this.readingToggle) { const t=this.data.timer; const rl=t.status==='running'?'暂停':t.status==='paused'?'继续':(this.readingFile()?'继续专注':(t.phase==='focus'?'开始专注':'开始休息')); if(this.readingToggle.textContent!==rl)this.readingToggle.textContent=rl; this.readingStop.disabled=t.status==='idle'; } for (const v of this.views) v.tick(); const t=this.data.timer; const label = t.status==='idle' ? '◈ 工作台' : `◷ ${t.phase==='focus'?'专注':'休息'} ${Math.ceil(this.timerCore.remaining(t)/60)} 分钟${t.status==='paused'?' · 暂停':''}`;
+  tickViews() { this.bindOwners(); this.study?.settle(); if(this.readingToggle) { const t=this.data.timer; const rl=t.status==='running'?'暂停':t.status==='paused'?'继续':(this.readingFile()?'继续专注':(t.phase==='focus'?'开始专注':'开始休息')); if(this.readingToggle.textContent!==rl)this.readingToggle.textContent=rl; this.readingStop.disabled=t.status==='idle'; } if(this.homeStatusBtn){const hl=this.app.plugins.getPlugin('dashboard-canvas')?'⌂ 主页':'⌂ 工作台';if(this.homeStatusBtn.textContent!==hl)this.homeStatusBtn.textContent=hl;} for (const v of this.views) v.tick(); const t=this.data.timer; const label = t.status==='idle' ? '◈ L-OS' : `◷ ${t.phase==='focus'?'专注':'休息'} ${Math.ceil(this.timerCore.remaining(t)/60)} 分钟${t.status==='paused'?' · 暂停':''}`;
     // 同理：这行字一分钟才变一次，却每秒被重写一遍。
     if (this.status.textContent !== label) this.status.textContent = label; }
   minutes() { return this.data.timer.phase === 'focus' ? this.data.focusMinutes : this.data.breakMinutes; }
@@ -660,6 +795,15 @@ LOSWorkbench.prototype.openTimetable = async function () {
   await this.open(t.path);
 };
 
+/**
+ * 打开这一篇课堂笔记进复习速刷：记成 studyNote，切到复习速刷（notereview）。
+ */
+LOSWorkbench.prototype.openStudy = async function (path, tab = 'notereview') {
+  if (!CN.isClassNote(path)) throw Error('只有课堂笔记能速刷');
+  this.data.studyNote = path;
+  await this.save();
+  await this.goTab(tab);
+};
 /** 课堂笔记（见 class-notes.js）：这门课这一天的那篇，没有就按模板建。 */
 LOSWorkbench.prototype.ensureClassNote = async function (course, key, now = new Date()) {
   const path = CN.notePath(course, key);
@@ -673,7 +817,7 @@ LOSWorkbench.prototype.ensureClassNote = async function (course, key, now = new 
 };
 /**
  * 今日页「今天的课」、回顾页的账本点一行进这里。有内容的笔记是拿来读的：和别处一样翻页阅读打开。
- * 刚建的、只有模板的空壳没什么可读，进编辑模式，光标放到「课堂记录」下面那一行，打开就能记。
+ * 刚建的、只有模板的空壳没什么可读，进编辑模式，光标放到「课堂核心笔记」下面那一行，打开就能记。
  * 原来一律进编辑模式（「上课要能直接打字」），可翻页只在阅读模式里有，从这里进课堂笔记就从来不翻页。
  */
 LOSWorkbench.prototype.openClassNote = async function (course, now = new Date()) {
@@ -687,7 +831,7 @@ LOSWorkbench.prototype.openClassNote = async function (course, now = new Date())
   await this.app.workspace.revealLeaf(leaf);
   const editor = leaf.view?.editor;
   if (editor) {
-    const at = editor.getValue().split('\n').findIndex(line => line === '## 课堂记录');
+    const at = editor.getValue().split('\n').findIndex(line => line === '## 课堂核心笔记' || line === '## 课堂记录');
     if (at >= 0) { editor.setCursor({line: at + 1, ch: 0}); editor.focus?.(); }
   }
   return file;
@@ -880,5 +1024,71 @@ LOSWorkbench.prototype.loadMathPreamble = async function () {
     window.MathJax.tex2chtml(CN.MATH_PREAMBLE);
     for (const leaf of this.app.workspace.getLeavesOfType('markdown')) leaf.view?.previewMode?.rerender?.(true);
   } catch (error) { console.warn('[l-os-workbench] 公式宏没加载上', error); }
+};
+LOSWorkbench.prototype.homeSnapshot = function (now = new Date()) {
+  return HomeBridge.homeSnapshot(this, now);
+};
+LOSWorkbench.prototype.runHomeAction = function (action) {
+  return HomeBridge.runHomeAction(this, action);
+};
+LOSWorkbench.prototype.webeepAvailable = function () {
+  return WB.available(this.app);
+};
+LOSWorkbench.prototype.isWeBeepRunning = function () {
+  return WB.running();
+};
+LOSWorkbench.prototype.onWeBeepChange = function (fn) {
+  return WB.onChange(fn);
+};
+LOSWorkbench.prototype.toggleWeBeep = function () {
+  return WB.toggle(this, {
+    notice: (text, ms) => new Notice(text, ms),
+    onDone: () => {
+      this.refresh().catch(console.error);
+      this.app.workspace.trigger('l-os-webeep:changed');
+    },
+  });
+};
+LOSWorkbench.prototype.openWeBeepRecord = async function () {
+  if (!this.app.vault.getAbstractFileByPath(WB.RECORD)) {
+    throw Error('库里还没有 WeBeep 同步记录（课程文件/WeBeep 同步记录.md）');
+  }
+  return this.open(WB.RECORD);
+};
+LOSWorkbench.prototype.openWeBeepGuide = function () {
+  new WeBeepGuideModal(this).open();
+};
+LOSWorkbench.prototype.syncPracticeStatusBar = function (extraDoc = null) {
+  const docs = new Set(this._prStatusDocs || []);
+  if (typeof document !== 'undefined' && document?.body) docs.add(document);
+  if (extraDoc?.body) docs.add(extraDoc);
+  for (const v of this.views || []) {
+    const d = v.contentEl?.ownerDocument;
+    if (d?.body) docs.add(d);
+  }
+  const activeDocs = new Set();
+  for (const v of this.views || []) {
+    if (v.closed || v.tab !== 'practice' || !v._practiceActive) continue;
+    const root = v.contentEl;
+    if (!root?.isConnected) continue;
+    const host = v.leaf?.containerEl || root;
+    const win = host.ownerDocument?.defaultView;
+    const hiddenByStyle = win?.getComputedStyle ? win.getComputedStyle(host).display === 'none' : host.style?.display === 'none';
+    if (hiddenByStyle) continue;
+    const bodyH = host.ownerDocument?.body?.getBoundingClientRect?.().height || 0;
+    if (bodyH > 0 && host.getBoundingClientRect().height <= 0) continue;
+    if (root.ownerDocument?.body) activeDocs.add(root.ownerDocument);
+  }
+  this._prStatusDocs = new Set(activeDocs);
+  for (const doc of docs) {
+    if (!doc?.body) continue;
+    doc.body.classList.toggle('os-pr-hide-status', activeDocs.has(doc));
+  }
+  for (const v of this.views || []) {
+    if (!v.closed && v.tab === 'practice') v.syncPracticeFoot?.();
+  }
+};
+LOSWorkbench.prototype.openWeBeepFolder = function () {
+  return WB.openInSystem(this.app, WB.DIR);
 };
 module.exports = LOSWorkbench;

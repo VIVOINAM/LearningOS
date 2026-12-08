@@ -40,8 +40,12 @@
 
 /* 每日一言。行高放松，因为它是唯一一块要真读的内容。 */
 .ow-quote .ow-quote-text {
-  font-size: var(--fs-meta); line-height: 1.75; color: var(--os-ink);
+  font-size: var(--fs-meta); line-height: 1.65; color: var(--os-ink);
   margin: 0; overflow-wrap: anywhere;
+}
+.ow-quote .ow-quote-sub {
+  font-size: 10.5px; line-height: 1.55; color: var(--os-muted);
+  margin: 3px 0 0; overflow-wrap: anywhere;
 }
 
 .ow-count-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 2px 0; min-width: 0; }
@@ -140,45 +144,973 @@
   .ow-art * { animation: none; }
 }
 
-/* ---------- 设置弹窗 ---------- */
+/* ---------- L-OS 偏好设置中心（同步四重美学与液态玻璃） ---------- */
 
-/* 弹窗限高。原来这里只给 .ow-settings 设了 max-height:calc(100vh - 64px)，
-   却没动 .modal 自己的上限——Obsidian 的 .modal 封在 80vh 且 overflow:hidden，
-   于是这个面板被允许长得比弹窗还高：它自己不滚，多出来的部分被弹窗裁掉，
-   底下的「关闭」按钮点不到。项目里每个长弹窗都有这条 .modal 提限，只有它漏了。
-   改成和 .os-detail-modal 同一套：弹窗是 flex 列，面板在弹窗框内自己滚。 */
-.modal:has(.ow-settings) { width: min(560px, 94vw); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; min-height: 0; }
-.modal:has(.ow-settings) .modal-content { flex: 1 1 auto; max-height: none; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; }
-.ow-settings { box-sizing: border-box; flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 12px; }
-.ow-settings h2 { margin: 0 0 6px; }
-.ow-settings * { box-sizing: border-box; min-width: 0; }
+.modal:has(.ow-settings) {
+  width: min(840px, 94vw);
+  height: min(640px, 88vh);
+  height: min(640px, 88dvh);
+  max-height: calc(100vh - 28px);
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--os-r-card);
+  background: var(--os-glass-sheen), color-mix(in srgb, var(--os-paper) 94%, transparent);
+  -webkit-backdrop-filter: blur(36px) saturate(170%);
+  backdrop-filter: blur(36px) saturate(170%);
+}
+.modal:has(.ow-settings) .modal-close-button {
+  top: 14px;
+  right: 16px;
+  z-index: 4;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--os-muted);
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.modal:has(.ow-settings) .modal-close-button:hover {
+  background: var(--os-fill);
+  color: var(--os-ink);
+}
+.modal:has(.ow-settings) .modal-content {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+}
 
-.ow-order { display: flex; flex-direction: column; gap: 4px; margin: 12px 0 4px; }
-.ow-order-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--background-modifier-border, var(--os-line)); border-radius: 7px; }
-.ow-order-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
-.ow-settings .ow-move { min-height: 26px; padding: 2px 9px; cursor: pointer; box-shadow: none; }
-/* 上 / 下：按钮上的字就是它当前所在的那一段，点一下换到另一段。
-   不做成下拉——两个取值的东西用下拉，读起来比按钮本身还慢。 */
-.ow-settings .ow-slot { min-height: 26px; padding: 2px 10px; cursor: pointer; box-shadow: none; flex: none; font-size: var(--fs-meta); white-space: nowrap; }
+/* 默认（spatial 空间液态玻璃）令牌 */
+.ow-settings {
+  --ows-accent: var(--os-accent);
+  --ows-accent-ink: var(--os-accent-ink);
+  --ows-bg: transparent;
+  --ows-sidebar-bg: color-mix(in srgb, var(--os-soft) 42%, transparent);
+  --ows-card-bg: color-mix(in srgb, var(--os-paper) 82%, transparent);
+  --ows-subtle-bg: var(--os-fill);
+  --ows-rule: var(--os-glass-shade);
+  --ows-rule-strong: color-mix(in srgb, var(--os-line) 55%, transparent);
+  --ows-ink: var(--os-ink);
+  --ows-body: var(--os-body);
+  --ows-muted: var(--os-muted);
+  --ows-radius: 14px;
+  --ows-ctrl-radius: 999px;
+  --ows-font-display: var(--os-display);
 
-.ow-section { margin-top: 10px; border-top: 1px solid var(--background-modifier-border, var(--os-line)); padding-top: 10px; }
-.ow-section > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
-.ow-section > .ow-muted { margin: 4px 0 8px; }
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--ows-ink);
+  font-family: var(--os-text);
+  background: var(--ows-bg);
+}
+.ow-settings *, .ow-settings *::before, .ow-settings *::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
 
-.ow-check { display: flex; align-items: center; gap: 8px; padding: 4px 0; flex-wrap: wrap; }
-.ow-check > span { flex: none; }
-.ow-wallpaper-visibility { flex-wrap: nowrap; }
-.ow-wallpaper-range { flex: 1 1 140px; min-width: 90px; accent-color: var(--os-accent-2); }
-.ow-wallpaper-value { flex: none; width: 3.5em; text-align: right; color: var(--os-body); font-variant-numeric: tabular-nums; }
-.ow-range-end { flex: none; font-size: var(--fs-meta); color: var(--os-body); }
-.ow-settings .ow-input { flex: 1; min-width: 90px; max-width: 100%; min-height: 30px; padding: 5px 8px; border-radius: 6px; font: inherit; }
-.ow-settings .ow-number { flex: none; width: 72px; }
-.ow-textarea { width: 100%; max-width: 100%; resize: vertical; min-height: 110px; max-height: 260px; font: inherit; line-height: 1.7; padding: 8px; border-radius: 6px; }
+/* 四重首页美学自动匹配 */
+.ow-settings[data-aesthetic="swiss"] {
+  --ows-accent: rgb(217, 72, 15);
+  --ows-accent-ink: rgb(255, 255, 255);
+  --ows-bg: rgb(255, 255, 255);
+  --ows-sidebar-bg: rgb(245, 245, 242);
+  --ows-card-bg: rgb(250, 250, 248);
+  --ows-subtle-bg: rgb(241, 241, 237);
+  --ows-rule: rgb(218, 218, 212);
+  --ows-rule-strong: rgb(194, 194, 186);
+  --ows-radius: 4px;
+  --ows-ctrl-radius: 4px;
+}
+body.theme-dark .ow-settings[data-aesthetic="swiss"] {
+  --ows-accent: rgb(255, 107, 53);
+  --ows-accent-ink: rgb(15, 13, 12);
+  --ows-bg: rgb(17, 19, 23);
+  --ows-sidebar-bg: rgb(12, 14, 18);
+  --ows-card-bg: rgb(24, 27, 33);
+  --ows-subtle-bg: rgb(34, 38, 48);
+  --ows-rule: rgb(35, 39, 48);
+  --ows-rule-strong: rgb(53, 59, 71);
+}
 
-.ow-count-editor { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
-.ow-count-edit-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.ow-settings .ow-quiet { min-height: 28px; padding: 4px 10px; cursor: pointer; box-shadow: none; }
+.ow-settings[data-aesthetic="editorial"] {
+  --ows-accent: rgb(158, 47, 37);
+  --ows-accent-ink: rgb(250, 246, 238);
+  --ows-bg: rgb(250, 246, 238);
+  --ows-sidebar-bg: rgb(241, 235, 224);
+  --ows-card-bg: rgb(246, 241, 230);
+  --ows-subtle-bg: rgb(239, 232, 218);
+  --ows-rule: rgb(223, 214, 198);
+  --ows-rule-strong: rgb(196, 184, 164);
+  --ows-radius: 6px;
+  --ows-ctrl-radius: 4px;
+  --ows-font-display: Georgia, "Noto Serif SC", "Songti SC", serif;
+}
+body.theme-dark .ow-settings[data-aesthetic="editorial"] {
+  --ows-accent: rgb(223, 109, 94);
+  --ows-accent-ink: rgb(22, 17, 15);
+  --ows-bg: rgb(27, 25, 22);
+  --ows-sidebar-bg: rgb(21, 19, 16);
+  --ows-card-bg: rgb(35, 32, 28);
+  --ows-subtle-bg: rgb(46, 42, 36);
+  --ows-rule: rgb(45, 41, 35);
+  --ows-rule-strong: rgb(70, 64, 54);
+}
 
-.ow-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--background-modifier-border, var(--os-line)); }
-.ow-save-state { font-size: var(--fs-meta); color: var(--os-accent-2); overflow-wrap: anywhere; }
-.ow-settings .ow-primary { min-height: 32px; padding: 6px 14px; cursor: pointer; background: var(--os-accent-2); color: var(--os-paper); border: 0; border-radius: 5px; }
+.ow-settings[data-aesthetic="zen"] {
+  --ows-accent: rgb(27, 110, 85);
+  --ows-accent-ink: rgb(247, 250, 248);
+  --ows-bg: rgb(247, 250, 248);
+  --ows-sidebar-bg: rgb(233, 239, 236);
+  --ows-card-bg: rgb(240, 246, 243);
+  --ows-subtle-bg: rgb(232, 240, 236);
+  --ows-rule: rgba(24, 42, 34, 0.10);
+  --ows-rule-strong: rgba(24, 42, 34, 0.18);
+  --ows-radius: 14px;
+  --ows-ctrl-radius: 999px;
+}
+body.theme-dark .ow-settings[data-aesthetic="zen"] {
+  --ows-accent: rgb(72, 194, 153);
+  --ows-accent-ink: rgb(11, 25, 20);
+  --ows-bg: rgb(21, 31, 28);
+  --ows-sidebar-bg: rgb(14, 21, 19);
+  --ows-card-bg: rgb(28, 40, 36);
+  --ows-subtle-bg: rgb(38, 54, 49);
+  --ows-rule: rgba(220, 238, 230, 0.10);
+  --ows-rule-strong: rgba(220, 238, 230, 0.18);
+}
+
+/* 两栏主框架 */
+.ow-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+/* 左侧导航栏 */
+.ow-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 10px 14px;
+  background: var(--ows-sidebar-bg);
+  border-right: 0.5px solid var(--ows-rule);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.ow-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 8px 6px;
+}
+.ow-brand-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--ows-font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ows-ink);
+  white-space: nowrap;
+}
+.ow-brand-icon {
+  display: inline-flex;
+  color: var(--ows-accent);
+}
+.ow-brand-icon svg { width: 15px; height: 15px; }
+.ow-brand-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--ows-ctrl-radius);
+  background: color-mix(in srgb, var(--ows-accent) 13%, transparent);
+  color: var(--ows-accent);
+  white-space: nowrap;
+}
+
+.ow-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ow-settings .ow-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  height: auto;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: max(6px, calc(var(--ows-radius) - 4px));
+  background: transparent;
+  color: var(--ows-body);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 520;
+  text-align: left;
+  box-shadow: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.ow-settings .ow-nav-btn:hover:not(.is-active) {
+  background: var(--ows-subtle-bg);
+  color: var(--ows-ink);
+}
+.ow-settings .ow-nav-btn.is-active {
+  background: color-mix(in srgb, var(--ows-accent) 14%, transparent);
+  color: var(--ows-accent);
+  font-weight: 640;
+}
+.ow-nav-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--ows-muted);
+}
+.ow-nav-icon svg { width: 15px; height: 15px; stroke-width: 1.8; }
+.ow-nav-btn.is-active .ow-nav-icon { color: var(--ows-accent); }
+
+/* 右侧主区 */
+.ow-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.ow-pane-head {
+  flex: none;
+  padding: 18px 46px 12px 22px;
+  border-bottom: 0.5px solid var(--ows-rule);
+}
+.ow-pane-title {
+  margin: 0 0 3px !important;
+  font-family: var(--ows-font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ows-ink);
+}
+.ow-pane-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ows-muted);
+}
+
+.ow-pane-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 分组设置卡片 */
+.ow-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.ow-group-title {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--ows-muted);
+  padding: 0 4px;
+}
+.ow-group-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ows-radius);
+  background: var(--ows-card-bg);
+  border: 0.5px solid var(--ows-rule);
+  overflow: hidden;
+}
+
+.ow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 14px;
+  border-bottom: 0.5px solid var(--ows-rule);
+}
+.ow-row:last-child { border-bottom: 0; }
+.ow-row--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.ow-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ow-row-meta {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ow-row-title {
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ows-ink);
+  line-height: 1.35;
+}
+.ow-row-desc {
+  font-size: 11.5px;
+  line-height: 1.48;
+  color: var(--ows-muted);
+  overflow-wrap: anywhere;
+}
+.ow-row-ctrl {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* 现代 iOS/macOS 开关（彻底隔离 Obsidian 内置 input[type=checkbox] 的 width / position / margin-inline-end） */
+.ow-settings .ow-shell .ow-main label.ow-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 0 0 38px;
+  width: 38px;
+  min-width: 38px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.ow-settings .ow-shell .ow-main input[type="checkbox"].ow-switch-input {
+  -webkit-appearance: none;
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+.ow-settings .ow-shell .ow-main input[type="checkbox"].ow-switch-input::before,
+.ow-settings .ow-shell .ow-main input[type="checkbox"].ow-switch-input::after {
+  display: none;
+  content: none;
+}
+.ow-settings .ow-shell .ow-main .ow-switch-track {
+  position: relative;
+  display: block;
+  flex: 0 0 38px;
+  width: 38px;
+  min-width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ows-muted) 32%, transparent);
+  transition: background 0.18s ease;
+}
+.ow-settings .ow-shell .ow-main .ow-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgb(255, 255, 255);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ow-settings .ow-shell .ow-main input[type="checkbox"].ow-switch-input:checked + .ow-switch-track {
+  background: var(--ows-accent);
+}
+.ow-settings .ow-shell .ow-main input[type="checkbox"].ow-switch-input:checked + .ow-switch-track::after {
+  transform: translateX(16px);
+}
+.ow-settings .ow-shell .ow-main input[type="checkbox"].ow-switch-input:focus-visible + .ow-switch-track {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ows-accent) 32%, transparent);
+}
+.ow-settings .ow-shell .ow-main input[type="checkbox"].ow-switch-input:disabled + .ow-switch-track {
+  opacity: 0.45;
+}
+
+/* 分段控件 */
+.ow-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--ows-ctrl-radius);
+  background: var(--ows-subtle-bg);
+  border: 0.5px solid var(--ows-rule);
+}
+.ow-settings .ow-seg-btn {
+  height: auto;
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: max(3px, calc(var(--ows-ctrl-radius) - 2px));
+  background: transparent;
+  color: var(--ows-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 540;
+  line-height: 1.25;
+  box-shadow: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.ow-settings .ow-seg-btn:hover:not(.is-active) { color: var(--ows-ink); }
+.ow-settings .ow-seg-btn.is-active {
+  background: var(--ows-card-bg);
+  color: var(--ows-ink);
+  font-weight: 640;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 0.5px var(--ows-rule-strong);
+}
+
+/* 滑块（覆盖 Obsidian 内置 input[type=range] 的灰色滑轨与偏移拇指） */
+.ow-slider-pill {
+  font-size: 11.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 9px;
+  border-radius: var(--ows-ctrl-radius);
+  background: color-mix(in srgb, var(--ows-accent) 12%, transparent);
+  color: var(--ows-accent);
+  flex: none;
+}
+.ow-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ow-range-end {
+  flex: none;
+  font-size: 11px;
+  color: var(--ows-muted);
+}
+.ow-settings .ow-shell .ow-main input[type="range"].ow-wallpaper-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 140px;
+  min-width: 80px;
+  height: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--ows-accent) 0%,
+    var(--ows-accent) var(--ow-range-pct, 50%),
+    color-mix(in srgb, var(--ows-muted) 26%, transparent) var(--ow-range-pct, 50%),
+    color-mix(in srgb, var(--ows-muted) 26%, transparent) 100%
+  );
+  accent-color: var(--ows-accent);
+  box-shadow: none;
+  cursor: pointer;
+}
+.ow-settings .ow-shell .ow-main input[type="range"].ow-wallpaper-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: transparent;
+}
+.ow-settings .ow-shell .ow-main input[type="range"].ow-wallpaper-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  position: static;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 999px;
+  background: rgb(255, 255, 255);
+  border: 2px solid var(--ows-accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  transform: none;
+  cursor: pointer;
+}
+
+/* 视觉主题四格预览卡 */
+.ow-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+}
+.ow-settings .ow-theme-tile {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  height: auto;
+  padding: 10px;
+  border-radius: max(6px, calc(var(--ows-radius) - 2px));
+  border: 1px solid var(--ows-rule);
+  background: var(--ows-bg);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+  transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+.ow-settings .ow-theme-tile:hover {
+  border-color: var(--ows-rule-strong);
+  transform: translateY(-1px);
+}
+.ow-settings .ow-theme-tile.is-active {
+  border-color: var(--ows-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ows-accent) 22%, transparent);
+}
+.ow-theme-swatch {
+  position: relative;
+  width: 46px;
+  height: 36px;
+  flex: none;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 0.5px solid rgba(0, 0, 0, 0.14);
+}
+.ow-swatch-bar { position: absolute; top: 5px; left: 5px; right: 5px; height: 5px; border-radius: 3px; }
+.ow-swatch-card { position: absolute; left: 5px; right: 16px; bottom: 5px; top: 14px; border-radius: 4px; }
+.ow-swatch-dot { position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; border-radius: 999px; }
+
+.ow-theme-swatch.is-spatial { background: linear-gradient(135deg, rgb(219, 232, 248), rgb(206, 235, 227)); }
+.ow-theme-swatch.is-spatial .ow-swatch-bar { background: rgba(255, 255, 255, 0.85); }
+.ow-theme-swatch.is-spatial .ow-swatch-card { background: rgba(255, 255, 255, 0.72); }
+.ow-theme-swatch.is-spatial .ow-swatch-dot { background: rgb(0, 98, 204); }
+
+.ow-theme-swatch.is-swiss { background: rgb(231, 231, 226); border-radius: 2px; }
+.ow-theme-swatch.is-swiss .ow-swatch-bar { background: rgb(255, 255, 255); border-radius: 1px; }
+.ow-theme-swatch.is-swiss .ow-swatch-card { background: rgb(255, 255, 255); border-radius: 1px; }
+.ow-theme-swatch.is-swiss .ow-swatch-dot { background: rgb(217, 72, 15); border-radius: 1px; }
+
+.ow-theme-swatch.is-editorial { background: rgb(241, 235, 224); border-radius: 3px; }
+.ow-theme-swatch.is-editorial .ow-swatch-bar { background: rgb(250, 246, 238); }
+.ow-theme-swatch.is-editorial .ow-swatch-card { background: rgb(250, 246, 238); border: 0.5px solid rgb(211, 200, 180); }
+.ow-theme-swatch.is-editorial .ow-swatch-dot { background: rgb(158, 47, 37); }
+
+.ow-theme-swatch.is-zen { background: rgb(233, 239, 236); }
+.ow-theme-swatch.is-zen .ow-swatch-bar { background: rgb(247, 250, 248); }
+.ow-theme-swatch.is-zen .ow-swatch-card { background: rgb(247, 250, 248); }
+.ow-theme-swatch.is-zen .ow-swatch-dot { background: rgb(27, 110, 85); }
+
+.ow-theme-meta { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; }
+.ow-theme-name-row { display: flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--ows-ink); }
+.ow-theme-en { font-size: 10.5px; color: var(--ows-muted); font-weight: 500; }
+.ow-theme-desc { font-size: 11px; color: var(--ows-muted); line-height: 1.35; }
+
+/* 每日一言实时预览卡 */
+.ow-quote-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--ows-radius);
+  background: color-mix(in srgb, var(--ows-accent) 6%, var(--ows-card-bg));
+  border: 0.5px solid color-mix(in srgb, var(--ows-accent) 22%, var(--ows-rule));
+}
+.ow-quote-preview-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ow-pill-tag {
+  font-size: 10.5px;
+  font-weight: 640;
+  padding: 2px 8px;
+  border-radius: var(--ows-ctrl-radius);
+  background: color-mix(in srgb, var(--ows-accent) 14%, transparent);
+  color: var(--ows-accent);
+}
+.ow-quote-cache-meta {
+  font-size: 11px;
+  color: var(--ows-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ow-quote-preview-primary {
+  font-family: var(--ows-font-display);
+  font-size: 14px;
+  font-weight: 560;
+  line-height: 1.5;
+  color: var(--ows-ink);
+  overflow-wrap: anywhere;
+}
+.ow-quote-preview-secondary {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ows-muted);
+  overflow-wrap: anywhere;
+}
+.ow-quote-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+/* 天气实时预览卡 */
+.ow-wx-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--ows-radius);
+  background: color-mix(in srgb, var(--ows-accent) 6%, var(--ows-card-bg));
+  border: 0.5px solid color-mix(in srgb, var(--ows-accent) 20%, var(--ows-rule));
+}
+.ow-wx-preview-left { display: flex; align-items: center; gap: 12px; }
+.ow-wx-preview-art { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; color: var(--ows-accent); }
+.ow-wx-preview-art .ow-art { width: 32px; height: 34px; color: var(--ows-accent); }
+.ow-wx-preview-temp { font-family: var(--ows-font-display); font-size: 24px; font-weight: 650; line-height: 1.1; color: var(--ows-ink); font-variant-numeric: tabular-nums; }
+.ow-wx-preview-sub { font-size: 11.5px; color: var(--ows-muted); margin-top: 2px; }
+
+/* 快捷城市 / 预设条 */
+.ow-chip-grid, .ow-preset-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 11px 14px;
+}
+.ow-preset-strip {
+  padding-top: 0;
+  border-bottom: 0.5px solid var(--ows-rule);
+}
+.ow-settings .ow-city-chip {
+  height: auto;
+  min-height: 26px;
+  padding: 3px 11px;
+  border-radius: var(--ows-ctrl-radius);
+  border: 0.5px solid var(--ows-rule-strong);
+  background: var(--ows-bg);
+  color: var(--ows-body);
+  font-size: 11.5px;
+  font-weight: 520;
+  line-height: 1.25;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.ow-settings .ow-city-chip:hover {
+  border-color: var(--ows-accent);
+  color: var(--ows-accent);
+}
+.ow-settings .ow-city-chip.is-active {
+  background: var(--ows-accent);
+  border-color: var(--ows-accent);
+  color: var(--ows-accent-ink);
+  font-weight: 620;
+}
+
+/* 输入框与按钮（特异性需高于 shared/components.css 的 0,4,1 通用弹窗规则与 Obsidian 默认高度） */
+.ow-settings .ow-shell .ow-main .ow-pane-body input.ow-input,
+.ow-settings .ow-shell .ow-main .ow-pane-body select.ow-select {
+  height: auto;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: max(5px, calc(var(--ows-radius) - 6px));
+  border: 0.5px solid var(--ows-rule-strong);
+  background-color: var(--ows-subtle-bg);
+  color: var(--ows-ink);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.35;
+  box-shadow: none;
+}
+.ow-settings .ow-shell .ow-main .ow-pane-body textarea.ow-textarea {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  resize: vertical;
+  min-height: 104px;
+  max-height: 220px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.65;
+  padding: 9px 11px;
+  border-radius: max(5px, calc(var(--ows-radius) - 4px));
+  border: 0.5px solid var(--ows-rule-strong);
+  background-color: var(--ows-subtle-bg);
+  color: var(--ows-ink);
+}
+.ow-settings .ow-shell .ow-main .ow-pane-body :is(input.ow-input, select.ow-select, textarea.ow-textarea):focus-visible {
+  outline: 0;
+  border-color: var(--ows-accent);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--ows-accent) 28%, transparent);
+}
+.ow-settings .ow-input-sm { width: 150px; max-width: 100%; }
+.ow-settings .ow-input-xs { width: 88px; max-width: 100%; font-variant-numeric: tabular-nums; }
+.ow-settings .ow-shell .ow-main .ow-pane-body input[type="date"].ow-input-date {
+  position: relative;
+  flex: none;
+  width: 148px;
+  padding: 5px 10px 5px 32px;
+  font-variant-numeric: tabular-nums;
+}
+.ow-settings .ow-shell .ow-main .ow-pane-body input[type="date"].ow-input-date::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset-inline-start: 9px;
+  inset-inline-end: auto;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.ow-settings .ow-number { flex: none; width: 78px; text-align: center; font-variant-numeric: tabular-nums; }
+.ow-coord-pair { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ow-unit { font-size: 12px; color: var(--ows-muted); }
+
+.ow-settings .ow-quiet {
+  height: auto;
+  min-height: 28px;
+  padding: 4px 12px;
+  border-radius: var(--ows-ctrl-radius);
+  border: 0.5px solid var(--ows-rule-strong);
+  background: var(--ows-bg);
+  color: var(--ows-ink);
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1.25;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.ow-settings .ow-quiet:hover:not(:disabled) {
+  border-color: var(--ows-accent);
+  color: var(--ows-accent);
+}
+.ow-settings .ow-ghost {
+  height: auto;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: var(--ows-ctrl-radius);
+  border: 0;
+  background: transparent;
+  color: var(--ows-muted);
+  font-size: 12px;
+  font-weight: 540;
+  line-height: 1.25;
+  cursor: pointer;
+  box-shadow: none;
+}
+.ow-settings .ow-ghost:hover { background: var(--ows-subtle-bg); color: var(--ows-ink); }
+.ow-settings .ow-danger-text:hover { color: var(--os-danger); }
+
+/* 倒计日编辑器 */
+.ow-count-editor {
+  display: flex;
+  flex-direction: column;
+}
+.ow-count-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-bottom: 0.5px solid var(--ows-rule);
+  flex-wrap: wrap;
+}
+.ow-count-edit-row .ow-input:not(.ow-input-date) { flex: 1 1 140px; }
+.ow-cd-badge {
+  flex: none;
+  min-width: 68px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 620;
+  padding: 3px 8px;
+  border-radius: var(--ows-ctrl-radius);
+  background: color-mix(in srgb, var(--ows-accent) 12%, transparent);
+  color: var(--ows-accent);
+  font-variant-numeric: tabular-nums;
+}
+.ow-cd-badge.is-near { background: var(--os-pill-warm-bg); color: var(--os-pill-warm-ink); }
+.ow-cd-badge.is-past { background: var(--ows-subtle-bg); color: var(--ows-muted); }
+.ow-empty-note { padding: 14px; font-size: 12px; color: var(--ows-muted); text-align: center; }
+
+/* 工作台左栏槽位排序 */
+.ow-rail-note {
+  padding: 10px 14px 4px;
+  font-size: 11.5px;
+  color: var(--ows-muted);
+  line-height: 1.5;
+}
+.ow-order {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px 10px;
+  gap: 6px;
+}
+.ow-order-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: max(6px, calc(var(--ows-radius) - 5px));
+  border: 0.5px solid var(--ows-rule);
+  background: var(--ows-bg);
+}
+.ow-order-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ow-order-name { font-size: 12.5px; font-weight: 560; color: var(--ows-ink); }
+.ow-settings .ow-slot {
+  height: auto;
+  min-height: 26px;
+  padding: 3px 10px;
+  border-radius: var(--ows-ctrl-radius);
+  border: 0.5px solid var(--ows-rule-strong);
+  background: var(--ows-subtle-bg);
+  color: var(--ows-ink);
+  cursor: pointer;
+  box-shadow: none;
+  flex: none;
+  font-size: 11.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.ow-settings .ow-move {
+  height: auto;
+  min-height: 26px;
+  padding: 3px 8px;
+  border-radius: var(--ows-ctrl-radius);
+  border: 0.5px solid var(--ows-rule);
+  background: transparent;
+  color: var(--ows-muted);
+  line-height: 1.25;
+  cursor: pointer;
+  box-shadow: none;
+}
+.ow-settings .ow-move:hover { color: var(--ows-ink); background: var(--ows-subtle-bg); }
+
+/* 底部状态与关闭栏 */
+.ow-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 22px;
+  border-top: 0.5px solid var(--ows-rule);
+  background: color-mix(in srgb, var(--ows-sidebar-bg) 55%, transparent);
+}
+.ow-status-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ow-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ows-accent);
+  flex: none;
+}
+.ow-save-state {
+  font-size: 11.5px;
+  color: var(--ows-muted);
+  overflow-wrap: anywhere;
+}
+.ow-settings .ow-primary {
+  height: auto;
+  min-height: 32px;
+  padding: 6px 18px;
+  border: 0;
+  border-radius: var(--ows-ctrl-radius);
+  background: var(--ows-accent);
+  color: var(--ows-accent-ink);
+  font-size: 12.5px;
+  font-weight: 620;
+  line-height: 1.25;
+  cursor: pointer;
+  box-shadow: none;
+  transition: filter 0.14s ease;
+}
+.ow-settings .ow-primary:hover { filter: brightness(1.08); }
+
+/* 窄窗口自适应（< 640px 顶部横向导航，保证零溢出） */
+@media (max-width: 640px) {
+  .ow-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .ow-sidebar {
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 12px 8px;
+    border-right: 0;
+    border-bottom: 0.5px solid var(--ows-rule);
+    overflow: visible;
+  }
+  .ow-brand { padding: 0 36px 0 2px; }
+  .ow-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 4px;
+    padding-bottom: 2px;
+  }
+  .ow-settings .ow-nav-btn {
+    width: auto;
+    flex: none;
+    padding: 5px 10px;
+    min-height: 30px;
+    font-size: 12px;
+  }
+  .ow-pane-head { padding: 12px 14px 10px; }
+  .ow-pane-body { padding: 12px 14px 16px; }
+  .ow-theme-grid { grid-template-columns: minmax(0, 1fr); }
+  .ow-row { flex-wrap: wrap; gap: 10px; }
+  .ow-row-ctrl { width: 100%; justify-content: flex-start; }
+  .ow-actions { padding: 10px 14px; }
+}

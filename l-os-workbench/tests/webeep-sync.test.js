@@ -47,3 +47,42 @@ test("summaryOf 读 sync.py 最后那行", () => {
   assert.equal(WB.summaryOf('完成： {"links": 0, "announcements": 0, "failed": 0}'), "没有新文件");
   assert.equal(WB.summaryOf("端口 8765 被占用"), null);
 });
+
+test("formatRecordSummary：无新增、今天有新增与公告、待整理", () => {
+  const idle = WB.formatRecordSummary({key: "2026-12-04", time: "01:48", summary: "没有新文件", announcements: 0}, "2026-12-07");
+  assert.deepEqual(idle, {
+    when: "12/4 01:48",
+    what: "没有新文件",
+    compact: "WeBeep 12/4 · 无新增",
+    detail: "12/4 01:48 · 没有新文件",
+    tone: "is-done",
+  });
+
+  const mixed = WB.formatRecordSummary({key: "2026-12-07", time: "09:15", summary: "新增 10，新增（原名） 3，更新 1", announcements: 1}, "2026-12-07");
+  assert.equal(mixed.when, "今天 09:15");
+  assert.equal(mixed.compact, "WeBeep 今天 09:15 · 新增 10 · 公告 1");
+  assert.equal(mixed.detail, "今天 09:15 · 新增 10 · 新增（原名） 3 · 更新 1 · 公告 1");
+  assert.equal(mixed.tone, "is-warm");
+
+  const updated = WB.formatRecordSummary({key: "2026-12-02", time: "20:06", summary: "新增 3，更新 1", announcements: 0}, "2026-12-07");
+  assert.equal(updated.compact, "WeBeep 12/2 · 新增 3 · 更新 1");
+  assert.equal(updated.tone, "is-info");
+
+  const rawOnly = WB.formatRecordSummary({key: "2026-11-26", time: "20:50", summary: "新增（原名） 8", announcements: 0}, "2026-12-07");
+  assert.equal(rawOnly.compact, "WeBeep 11/26 · 新增（原名） 8");
+
+  assert.equal(WB.formatRecordSummary(null, "2026-12-07"), null);
+});
+
+test("readReadme 通过 adapter 读取隐藏目录里的 README", async () => {
+  const fakeApp = {
+    vault: {
+      adapter: {
+        exists: async p => p === WB.README,
+        read: async p => (p === WB.README ? "# WeBeep 同步\n正文" : ""),
+      },
+    },
+  };
+  assert.equal(await WB.readReadme(fakeApp), "# WeBeep 同步\n正文");
+  assert.equal(await WB.readReadme({vault: {adapter: {exists: async () => false}}}), "");
+});

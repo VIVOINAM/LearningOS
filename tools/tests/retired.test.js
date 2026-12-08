@@ -7,10 +7,13 @@ const os = require("node:os");
 const path = require("node:path");
 const RETIRED = require("../retired.js");
 
-test("退役 ID：codex- 前缀和登记过的改名", () => {
+test("退役 ID 覆盖旧前缀、改名与 Study Hub", () => {
   assert.equal(RETIRED.isRetired("codex-study"), true);
   assert.equal(RETIRED.isRetired("background-reader"), true);
   assert.equal(RETIRED.isRetired("l-os-reader"), false);
+  assert.equal(RETIRED.isRetired("kanban-sync"), true);
+  assert.equal(RETIRED.isRetired("dashboard-canvas"), false);
+  assert.equal(RETIRED.isRetired("sidebar-hub"), false);
   assert.equal(RETIRED.legacyOf("l-os-study"), "codex-study");
   assert.equal(RETIRED.legacyOf("l-os-reader"), "background-reader");
 });

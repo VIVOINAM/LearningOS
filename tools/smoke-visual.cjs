@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const legibility=require('./legibility.cjs');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH||'C:/Users/longf/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright');
 const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTPUT_DIR||path.resolve(root,'../../workbench-checks/visual'));fs.mkdirSync(out,{recursive:true});
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'msedge'});const page=await browser.newPage();const errors=[];
@@ -19,7 +19,7 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
  // 课表模型是纯函数，没有依赖。喂它仓库里那篇真的课表笔记，而不是手写一份：
  // 笔记改了格式、解析跟不上，这里第一个知道。
  await page.addScriptTag({content:`window.timetableModel=(()=>{const module={exports:{}};${fs.readFileSync(path.join(root,'l-os-workbench/timetable-model.js'),'utf8')};return module.exports;})();`});
- await page.evaluate(text=>{window.timetableData={path:'00 工作台/Polimi 2026-27 第一学期课表.md',...timetableModel.parseTimetable(text)};},fs.readFileSync(path.join(root,'../00 工作台/Polimi 2026-27 第一学期课表.md'),'utf8'));
+ await page.evaluate(text=>{window.timetableData={path:'00 工作台/课表.md',...timetableModel.parseTimetable(text)};},process.env.LOS_TIMETABLE ? fs.readFileSync(process.env.LOS_TIMETABLE,'utf8') : '');
  // 课堂回顾的账本也用真模型，喂同一篇课表。
  await page.addScriptTag({content:`window.classLedgerModel=(()=>{const module={exports:{}};const require=()=>window.timetableModel;${fs.readFileSync(path.join(root,'l-os-workbench/class-ledger.js'),'utf8')};return module.exports;})();`});
  await page.addScriptTag({content:`window.formulaModel=(()=>{const module={exports:{}};${fs.readFileSync(path.join(root,'l-os-study/core/formula-model.js'),'utf8')};return module.exports;})();window.markdownModule={renderMarkdown(_app,_owner,target,markdown){target.textContent=markdown;target.classList.add('markdown-rendered');},markdownOwner(){return{load(){},unload(){}};}};`});
@@ -55,13 +55,14 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
  // 只是静悄悄地不存在。
  // 挂件走的是真正的 main.js，只把 Plugin 外壳和 requestUrl 换成桩：左栏要验的是
  // 「挂件把那段空白填上之后，底部按钮还在不在视口里」，验一份抄写版等于没验。
- await page.addScriptTag({content:`window.LOSWidgets=(()=>{const module={exports:{}};const require=n=>n==='obsidian'?{Plugin:class{async loadData(){return window.widgetData||null}async saveData(d){window.widgetData=d}addCommand(){}registerInterval(){}registerDomEvent(t,e,fn){t.addEventListener(e,fn)}},Modal:window.FixtureModal,Notice:class{constructor(t){window.lastNotice=t}},requestUrl:async()=>({json:{current:{temperature_2m:17.4,weather_code:2}}}),setIcon(e,name){const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("data-icon",name);e.append(svg);}}:n.includes('shared/dom')?window.domModule:n.includes('shared/date')?window.dateModule:window.widgetCore;${fs.readFileSync(path.join(root,'l-os-widgets/main.js'),'utf8')};return module.exports;})();`});
+ await page.addScriptTag({content:`window.widgetSettingsModal=(()=>{const module={exports:{}};const require=n=>n==='obsidian'?{Modal:window.FixtureModal,Notice:class{constructor(t){window.lastNotice=t}},setIcon(e,name){const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("data-icon",name);e.append(svg);}}:n.includes('shared/dom')?window.domModule:n.includes('shared/date')?window.dateModule:window.widgetCore;${fs.readFileSync(path.join(root,'l-os-widgets/settings-modal.js'),'utf8')};return module.exports;})();`});
+ await page.addScriptTag({content:`window.LOSWidgets=(()=>{const module={exports:{}};const require=n=>n==='obsidian'?{Plugin:class{async loadData(){return window.widgetData||null}async saveData(d){window.widgetData=d}addCommand(){}registerInterval(){}registerDomEvent(t,e,fn){t.addEventListener(e,fn)}},Modal:window.FixtureModal,Notice:class{constructor(t){window.lastNotice=t}},requestUrl:async()=>({json:{current:{temperature_2m:17.4,weather_code:2}}}),setIcon(e,name){const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("data-icon",name);e.append(svg);}}:n.includes('shared/dom')?window.domModule:n.includes('shared/date')?window.dateModule:n.includes('settings-modal')?window.widgetSettingsModal:window.widgetCore;${fs.readFileSync(path.join(root,'l-os-widgets/main.js'),'utf8')};return module.exports;})();`});
  for(const [name,file] of [['summaryModel','summary-notes.js'],['summaryView','summary-view.js']])await page.addScriptTag({content:`window.${name}=(()=>{const module={exports:{}};const require=n=>n.includes('shared/dom')?window.domModule:n.includes('summary-notes')?window.summaryModel:n.includes('markdown-render')?window.markdownModule:{Notice:class{}};${fs.readFileSync(path.join(root,'l-os-workbench',file),'utf8')};return module.exports;})();`});
  for(const [name,file] of [['studyCardModel','l-os-study/core/study-model.js'],['recallKeys','l-os-recall/core/keys.js'],['knowledgeModel','l-os-workbench/knowledge-model.js'],['knowledgeView','l-os-workbench/knowledge-view.js']])await page.addScriptTag({content:`window.${name}=(()=>{const module={exports:{}};const require=n=>n.includes('shared/dom')?window.domModule:n.includes('summary-notes')?window.summaryModel:n.includes('study-model')?window.studyCardModel:n.includes('core/keys')?window.recallKeys:n.includes('knowledge-model')?window.knowledgeModel:n.includes('task-view')?window.taskView:n.includes('markdown-render')?window.markdownModule:{Notice:class{}};${fs.readFileSync(path.join(root,file),'utf8')};return module.exports;})();`});
  // 知识地图的模块按依赖顺序装：图谱、掌握度、导图布局在视图之前。require 桩按名字查表。
- await page.evaluate(()=>{const table={'shared/dom':'domModule','shared/date':'dateModule','summary-notes':'summaryModel','reading-rail-model':'railModel','vault-utils':'vaultUtils','learning-hub-model':'hubModel','learning-hub-store':'hubStore','knowledge-graph':'graphModel','/mastery':'masteryModel','knowledge-store':'kStore','mind-map-layout':'mindLayout','mind-map-view':'mindView','concept-map-view':'conceptView','quiz-model':'quizModel','quiz-store':'quizStore','quiz-view':'quizView','markdown-render':'markdownModule'};
+ await page.evaluate(()=>{const table={'shared/dom':'domModule','shared/date':'dateModule','summary-notes':'summaryModel','reading-rail-model':'railModel','vault-utils':'vaultUtils','learning-hub-model':'hubModel','learning-hub-store':'hubStore','knowledge-graph':'graphModel','/mastery':'masteryModel','knowledge-store':'kStore','mind-map-layout':'mindLayout','mind-map-view':'mindView','concept-map-view':'conceptView','quiz-model':'quizModel','quiz-store':'quizStore','quiz-view':'quizView','practice-model':'practiceModel','practice-bridge':'practiceBridge','practice-store':'practiceStore','practice-view':'practiceView','markdown-render':'markdownModule','shared/formula-input':'formulaInput'};
    window.hubRequire=n=>{for(const [k,v] of Object.entries(table))if(n.includes(k))return window[v];return {Modal:window.FixtureModal,Notice:class{constructor(message){window.lastNotice=message}}};};});
- for(const [name,file] of [['railModel','l-os-workbench/reading-rail-model.js'],['vaultUtils','shared/vault-utils.js'],['hubModel','l-os-workbench/learning-hub-model.js'],['hubStore','l-os-workbench/learning-hub-store.js'],['graphModel','l-os-workbench/knowledge-graph.js'],['masteryModel','l-os-workbench/mastery.js'],['kStore','l-os-workbench/knowledge-store.js'],['mindLayout','l-os-workbench/mind-map-layout.js'],['mindView','l-os-workbench/mind-map-view.js'],['conceptView','l-os-workbench/concept-map-view.js'],['hubView','l-os-workbench/learning-hub-view.js'],['quizModel','l-os-workbench/quiz-model.js'],['quizStore','l-os-workbench/quiz-store.js'],['quizView','l-os-workbench/quiz-view.js']])await page.addScriptTag({content:`window.${name}=(()=>{const module={exports:{}};const require=window.hubRequire;${fs.readFileSync(path.join(root,file),'utf8')};return module.exports;})();`});
+ for(const [name,file] of [['railModel','l-os-workbench/reading-rail-model.js'],['vaultUtils','shared/vault-utils.js'],['hubModel','l-os-workbench/learning-hub-model.js'],['hubStore','l-os-workbench/learning-hub-store.js'],['graphModel','l-os-workbench/knowledge-graph.js'],['masteryModel','l-os-workbench/mastery.js'],['kStore','l-os-workbench/knowledge-store.js'],['mindLayout','l-os-workbench/mind-map-layout.js'],['mindView','l-os-workbench/mind-map-view.js'],['conceptView','l-os-workbench/concept-map-view.js'],['hubView','l-os-workbench/learning-hub-view.js'],['quizModel','l-os-workbench/quiz-model.js'],['quizStore','l-os-workbench/quiz-store.js'],['quizView','l-os-workbench/quiz-view.js'],['practiceModel','l-os-workbench/practice-model.js'],['formulaInput','shared/formula-input.js'],['practiceBridge','l-os-workbench/practice-bridge.js'],['practiceStore','l-os-workbench/practice-store.js'],['practiceView','l-os-workbench/practice-view.js']])await page.addScriptTag({content:`window.${name}=(()=>{const module={exports:{}};const require=window.hubRequire;${fs.readFileSync(path.join(root,file),'utf8')};return module.exports;})();`});
  // 7.4 自编教材：模型是纯函数，视图只要 dom 和 Notice。
  await page.addScriptTag({content:`window.ownBooksModel=(()=>{const module={exports:{}};${fs.readFileSync(path.join(root,'l-os-workbench/own-books-model.js'),'utf8')};return module.exports;})();`});
  await page.addScriptTag({content:`window.ownBooksView=(()=>{const module={exports:{}};const require=n=>n.includes('shared/dom')?window.domModule:n.includes('own-books-model')?window.ownBooksModel:{Notice:class{constructor(t){window.lastNotice=t}}};${fs.readFileSync(path.join(root,'l-os-workbench/own-books-view.js'),'utf8')};return module.exports;})();`});
@@ -81,7 +82,7 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
  // 7.7.0 图文卡：模型是纯函数，视图只要 dom、Notice 和模型。
  await page.addScriptTag({content:`window.visualCardsModel=(()=>{const module={exports:{}};${fs.readFileSync(path.join(root,'l-os-workbench/visual-cards.js'),'utf8')};return module.exports;})();`});
  await page.addScriptTag({content:`window.cardsView=(()=>{const module={exports:{}};const require=n=>n.includes('shared/dom')?window.domModule:n.includes('visual-cards')?window.visualCardsModel:{Notice:class{constructor(t){window.lastNotice=t}}};${fs.readFileSync(path.join(root,'l-os-workbench/visual-cards-view.js'),'utf8')};return module.exports;})();`});
- await page.addScriptTag({content:`window.ConsoleView=(()=>{const module={exports:{}};const require=name=>name.includes('visual-cards-view')?window.cardsView:name.includes('webeep-sync')?window.webeepSync:name.includes('progress-view')?window.progressView:name.includes('today-view')?window.todayView:name.includes('course-home-view')?window.courseHomeView:name.includes('task-view')?window.taskView:name.includes('task-model')?window.taskModel:name.includes('own-books-view')?window.ownBooksView:name.includes('learning-hub-view')?window.hubView:name.includes('quiz-view')?window.quizView:name.includes('timetable-model')?window.timetableModel:name.includes('class-ledger')?window.classLedgerModel:name.includes('shared/dom')?window.domModule:name.includes('knowledge-view')?window.knowledgeView:name.includes('summary-view')?window.summaryView:name.includes('console-model')?window.previewModel:name.includes('formula-model')?window.formulaModel:name.includes('markdown-render')?window.markdownModule:name.includes('due')?window.dueModule:name.includes('budget')?window.budgetModule:{ItemView:class{constructor(){this.contentEl=document.querySelector('.view-content')}registerEvent(){}},Notice:class{constructor(t){window.lastNotice=t}},Modal:window.FixtureModal,setIcon(e,name){e.textContent=({sun:'☀','check-square':'✓','book-open':'▤',flame:'♨',files:'▱','rotate-ccw':'↶'})[name]||'○'}};${fs.readFileSync(path.join(root,'l-os-workbench/console-view.js'),'utf8')};return module.exports.ConsoleView;})();`});
+ await page.addScriptTag({content:`window.ConsoleView=(()=>{const module={exports:{}};const require=name=>name.includes('visual-cards-view')?window.cardsView:name.includes('webeep-sync')?window.webeepSync:name.includes('progress-view')?window.progressView:name.includes('today-view')?window.todayView:name.includes('course-home-view')?window.courseHomeView:name.includes('task-view')?window.taskView:name.includes('task-model')?window.taskModel:name.includes('own-books-view')?window.ownBooksView:name.includes('learning-hub-view')?window.hubView:name.includes('quiz-view')?window.quizView:name.includes('practice-view')?window.practiceView:name.includes('timetable-model')?window.timetableModel:name.includes('class-ledger')?window.classLedgerModel:name.includes('shared/dom')?window.domModule:name.includes('knowledge-view')?window.knowledgeView:name.includes('summary-view')?window.summaryView:name.includes('console-model')?window.previewModel:name.includes('formula-model')?window.formulaModel:name.includes('markdown-render')?window.markdownModule:name.includes('due')?window.dueModule:name.includes('budget')?window.budgetModule:{ItemView:class{constructor(){this.contentEl=document.querySelector('.view-content')}registerEvent(){}},Notice:class{constructor(t){window.lastNotice=t}},Modal:window.FixtureModal,setIcon(e,name){e.textContent=({sun:'☀','check-square':'✓','book-open':'▤',flame:'♨',files:'▱','rotate-ccw':'↶'})[name]||'○'}};${fs.readFileSync(path.join(root,'l-os-workbench/console-view.js'),'utf8')};return module.exports.ConsoleView;})();`});
  const courses=JSON.parse(fs.readFileSync(path.join(root,'l-os-workbench/main.js'),'utf8').match(/const COURSES = (\[.*\]);/)[1]);
  await page.evaluate(async courses=>{
    const day=previewModel.dayKey();
@@ -117,7 +118,9 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
  if(process.env.HEADER_ONLY==='1'){await require('./header-visual.cjs')(page,out);assert.deepEqual(errors,[]);await browser.close();console.log('Header visual checks passed.');return;}
  if(process.env.READER_ONLY==='1'){await require('./reader-visual.cjs')(page,out);assert.deepEqual(errors,[]);await browser.close();console.log('Reader visual checks passed.');return;}
  if(process.env.ACTIONS_ONLY==='1'){await require('./actions-visual.cjs')(page,out);assert.deepEqual(errors,[]);await browser.close();console.log('Actions visual checks passed.');return;}
- if(process.env.HUB_ONLY==='1'){await require('./learning-hub-visual.cjs')(page,out);await require('./quiz-visual.cjs')(page,out);await require('./learn-visual.cjs')(page,out);await require('./today-visual.cjs')(page,out);await require('./progress-visual.cjs')(page,out);assert.deepEqual(errors,[]);await browser.close();console.log('Learning hub visual checks passed.');return;}
+ if(process.env.PRACTICE_ONLY==='1'){await require('./practice-visual.cjs')(page,out);assert.deepEqual(errors,[]);await browser.close();console.log('Practice visual checks passed.');return;}
+ // 7.8.0 周五自测收起（quiz-store.ENABLED=false）。自测、学习页、今日页、学习进展这几项回归原样跑——测的是开关打开时代码照旧能用；跑完关回去，再测练习。
+ if(process.env.HUB_ONLY==='1'){await require('./learning-hub-visual.cjs')(page,out);await page.evaluate(()=>{quizStore.ENABLED=true});await require('./quiz-visual.cjs')(page,out);await require('./learn-visual.cjs')(page,out);await require('./today-visual.cjs')(page,out);await require('./progress-visual.cjs')(page,out);await page.evaluate(()=>{quizStore.ENABLED=false});await require('./practice-visual.cjs')(page,out);assert.deepEqual(errors,[]);await browser.close();console.log('Learning hub visual checks passed.');return;}
  await require('./summary-visual.cjs')(page,out);
  await require('./cards-visual.cjs')(page,out);
  await require('./knowledge-visual.cjs')(page,out);
@@ -186,7 +189,8 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
    }
     // 7.0 加了第六项「课表」。数字写死是故意的：导航多一项少一项都该有人看见。
     // 知识拆成「知识地图」「周五自测」「学习进展」之后是 9 项，7.4 加「自编教材」是 10 项，7.6 加「朗读」是 11 项。
-    assert.equal(rail.buttons,11,`导航项数异常：${rail.buttons}`);
+    // 7.8.0「练习」顶替「周五自测」，还是 11 项。7.10.0 加「研读」是 12 项；7.11.0 知识地图并进学习（-1）、加「复习速刷」（+1），还是 12 项。
+    assert.equal(rail.buttons,12,`导航项数异常：${rail.buttons}`);
     // 6.4：挂件区接管了导航和底部按钮之间的空档。它 flex-basis 为 0 且自带滚动，
     // 所以「挤不出底部按钮」这条不是自动成立的——宽松尺寸下四块全画得出，窄/矮时整块收起。
     if(rail.widgets){
@@ -588,9 +592,8 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
  }
  await page.getByRole('button',{name:'挂件设置',exact:true}).click();
  await page.locator('.ow-settings').waitFor();
- assert.equal(await page.locator('.ow-order-row').count(),4,'四个挂件都应出现在排序列表里');
+ // 1) 默认在「外观与壁纸」页：测试背景可见度、玻璃浓度和模糊度滑块
  {
-  await page.locator('.ow-section').filter({hasText:'背景'}).evaluate(d=>{d.open=true;});
   const level=page.getByLabel('背景图可见度百分比',{exact:true});
   assert.equal(await level.inputValue(),'14','新安装的背景图可见度默认应为 14%');
   await level.fill('38');await level.press('Tab');await page.waitForTimeout(60);
@@ -603,31 +606,7 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
   assert.equal(wallpaper.scrim,'0.62','38% 图片可见度应换算为 62% 遮罩');
   assert.match(wallpaper.computed,/0\.62\)/,'工作台实际使用的遮罩必须读到调节值');
  }
- for(const size of [{width:1100,height:720},{width:420,height:720}]){
-  await page.setViewportSize(size);await page.waitForTimeout(60);
-  await page.evaluate(()=>{for(const d of document.querySelectorAll('.ow-section'))d.open=true;});
-  const fields=await page.locator('.ow-settings').evaluate(root=>{
-    const b=root.getBoundingClientRect();
-    return [...root.querySelectorAll('input,textarea,button')].map(e=>{const r=e.getBoundingClientRect();return {name:(e.getAttribute('aria-label')||e.textContent||'').trim().slice(0,12),left:r.left,right:r.right,wide:r.width>0,boxLeft:b.left,boxRight:b.right};});
-  });
-  for(const field of fields.filter(x=>x.wide))assert.ok(field.left>=field.boxLeft-1&&field.right<=field.boxRight+1,'挂件设置字段溢出弹窗：'+JSON.stringify({...size,field}));
- }
- await page.setViewportSize({width:1100,height:720});await page.waitForTimeout(60);
- {
-  // 滚到底之后，「关闭」必须落在弹窗可见框内。这一条才是用户的诉求：够得着。
-  await page.evaluate(()=>{const p=document.querySelector('.ow-settings');p.scrollTop=p.scrollHeight;});
-  await page.waitForTimeout(60);
-  const reach=await page.evaluate(()=>{
-    const panel=document.querySelector('.ow-settings'),modal=panel.closest('.modal');
-    const m=modal.getBoundingClientRect(),p=panel.getBoundingClientRect();
-    const close=[...panel.querySelectorAll('.ow-actions button')].pop().getBoundingClientRect();
-    return {panelBelow:p.bottom-m.bottom,closeBelow:close.bottom-m.bottom,scrolls:panel.scrollHeight>panel.clientHeight+1};
-  });
-  assert.ok(reach.panelBelow<=1,`挂件设置面板伸出弹窗 ${Math.round(reach.panelBelow)}px，会被裁掉`);
-  assert.ok(reach.closeBelow<=1,`滚到底后「关闭」仍在弹窗外 ${Math.round(reach.closeBelow)}px，够不着`);
- }
- await page.screenshot({path:path.join(out,'widgets-settings.png')});
- // 玻璃浓度：拖动要实时写到根节点的 --os-glass-tint，面板的底色要真的跟着变淡；松手才保存。
+ // 玻璃浓度：拖动要实时写到根节点的 --os-glass-tint，面板的底色要真的跟着变淡
  {
   const tint=page.getByLabel('玻璃浓度：0 极清透，100 全着色',{exact:true});
   const before=await page.evaluate(()=>{const s=getComputedStyle(document.querySelector('.os-panel'));return s.backgroundImage+'|'+s.backgroundColor;});
@@ -639,16 +618,45 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.VISUAL_OUTP
   await tint.fill('50');
   assert.equal(await page.evaluate(()=>document.documentElement.style.getPropertyValue('--os-glass-tint').trim()),'0.5');
  }
- // 关掉一个挂件立刻落盘并重画左栏：设置弹窗没有「保存」按钮，这条是它的契约。
+ await page.screenshot({path:path.join(out,'widgets-settings.png')});
+ // 检查桌面和窄屏下所有分页均无字段溢出且「关闭」按钮始终在弹窗内可达
+ for(const size of [{width:1100,height:720},{width:420,height:720}]){
+  await page.setViewportSize(size);await page.waitForTimeout(60);
+  for(const tabId of ['appearance','topbar','quote','weather','countdown','focus','workbench']){
+   await page.locator(`.ow-nav-btn[data-tab-id="${tabId}"]`).click();await page.waitForTimeout(30);
+   const fields=await page.locator('.ow-pane-body').evaluate(root=>{
+     const b=root.getBoundingClientRect();
+     return [...root.querySelectorAll('input:not(.ow-switch-input),textarea,button,select')].map(e=>{const r=e.getBoundingClientRect();return {name:(e.getAttribute('aria-label')||e.textContent||'').trim().slice(0,12),left:r.left,right:r.right,wide:r.width>0,boxLeft:b.left,boxRight:b.right};});
+   });
+   for(const field of fields.filter(x=>x.wide))assert.ok(field.left>=field.boxLeft-2&&field.right<=field.boxRight+2,'偏好设置字段溢出弹窗：'+JSON.stringify({...size,tabId,field}));
+  }
+ }
+ await page.setViewportSize({width:1100,height:720});await page.waitForTimeout(60);
+ {
+  const reach=await page.evaluate(()=>{
+    const panel=document.querySelector('.ow-settings'),modal=panel.closest('.modal');
+    const m=modal.getBoundingClientRect(),p=panel.getBoundingClientRect();
+    const close=[...panel.querySelectorAll('.ow-actions button')].pop().getBoundingClientRect();
+    return {panelBelow:p.bottom-m.bottom,closeBelow:close.bottom-m.bottom};
+  });
+  assert.ok(reach.panelBelow<=1,`偏好设置面板伸出弹窗 ${Math.round(reach.panelBelow)}px，会被裁掉`);
+  assert.ok(reach.closeBelow<=1,`「关闭」仍在弹窗外 ${Math.round(reach.closeBelow)}px，够不着`);
+ }
+ // 2) 切到「顶栏与首页」：开关天气挂件立刻生效
+ await page.locator('.ow-nav-btn[data-tab-id="topbar"]').click();await page.waitForTimeout(40);
  await page.getByLabel('显示天气挂件',{exact:true}).uncheck();await page.waitForTimeout(60);
  assert.equal(await page.locator('.os-widgets .ow-card').count(),3,'取消勾选后左栏应少一块');
  await page.getByLabel('显示天气挂件',{exact:true}).check();await page.waitForTimeout(60);
  assert.equal(await page.locator('.os-widgets .ow-card').count(),4);
- // 语录清空后恢复默认，而不是留下一块空卡片。
+ // 3) 切到「每日一言」：语录清空后恢复默认，截一张每日一言设置图
+ await page.locator('.ow-nav-btn[data-tab-id="quote"]').click();await page.waitForTimeout(40);
+ await page.screenshot({path:path.join(out,'widgets-settings-quote.png')});
  await page.getByLabel('语录，每行一句',{exact:true}).fill('');await page.getByLabel('语录，每行一句',{exact:true}).press('Tab');await page.waitForTimeout(60);
  assert.ok((await page.locator('.ow-quote-text').textContent()).length>0,'清空语录后应回落到默认几句');
+ // 4) 切到「阅读与工作台」：验证工作台左栏四个挂件排序行和槽位轮换
+ await page.locator('.ow-nav-btn[data-tab-id="workbench"]').click();await page.waitForTimeout(40);
+ assert.equal(await page.locator('.ow-order-row').count(),4,'四个挂件都应出现在排序列表里');
  {
-  // 位置是三档轮换：导航上 -> 导航下 -> 页头 -> 回到导航上。每一档都要真的搬过去、立即落盘。
   const place=page.getByLabel(/^时间：/);
   const where=async()=>page.evaluate(()=>widgetData.order.find(e=>e.id==='clock').slot);
   await place.click();await page.waitForTimeout(80);

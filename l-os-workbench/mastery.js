@@ -1,13 +1,14 @@
 "use strict";
 /*
  * 掌握度记录：03 知识库/知识地图/掌握度.json，只由插件写，只追加不覆盖。
- * 每条记一个概念在某个时刻的档位和来源（自测 / 手动 / 迁移）；地图显示时间最新的一条，
+ * 每条记一个概念在某个时刻的档位和来源（自测 / 练习 / 手动 / 迁移）；地图显示时间最新的一条，
  * 手动修改和自测结果冲突时也是按时间取最新，两条都留着。
  */
 const {day}=require('../shared/date');
 const {LEVELS}=require('./learning-hub-model');
 const MASTERY_PATH='03 知识库/知识地图/掌握度.json';
-const SOURCES={quiz:'自测',manual:'手动',migration:'迁移'};
+// practice（7.8.0）：练习页里给题型的自评，basis 记 {page, unit, title, attempted, correct}。
+const SOURCES={quiz:'自测',practice:'练习',manual:'手动',migration:'迁移'};
 
 /** 文件不存在或是空的算没有记录；内容坏了就报错，绝不拿空记录去覆盖它。 */
 function parseMastery(text){
@@ -35,6 +36,7 @@ function basisLabel(record){
   if(!record)return '还没有自测记录';
   if(record.source==='manual')return `${shortDay(record.at)} 手动`;
   if(record.source==='migration')return '迁移自旧版自评';
+  if(record.source==='practice'){const b=record.basis||{};return `${shortDay(record.at)} 练习${b.title?` · ${b.title}`:''}${b.attempted?` ${b.correct||0}/${b.attempted} 对`:''}`;}
   const qs=(record.basis?.questions||[]).map(([id,ok])=>`第${Number(String(id).replace(/\D/g,''))||id}题 ${ok?'✓':'✗'}`);
   return `${shortDay(record.at)} 自测${qs.length?' '+qs.join(' '):''}`;
 }

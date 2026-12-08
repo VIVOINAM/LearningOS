@@ -89,6 +89,20 @@ test("短段落整块换页，超长表格行允许递归到内部内容", () =>
   assert.deepEqual(P.unitAt({children:[row]},700,win,600),{top:650,bottom:750});
 });
 
+test("页底线穿过标题框：断在标题框上沿，连着的上一级标题一起挪", () => {
+  const rect=(top,bottom)=>({top,bottom,height:bottom-top});
+  const win={getComputedStyle:()=>({display:'block'})};
+  // 线落在标题字下面的留白里：按字的行框量不到，以前返回 null，页底硬切在标题框里。
+  const text={nodeType:3,data:'连续立柱 GH 与 F 点连接'};
+  const h4={tagName:'DIV',className:'el-h4',matches:()=>false,children:[],childNodes:[text],getBoundingClientRect:()=>rect(727,765)};
+  assert.deepEqual(P.unitAt({children:[h4]},764,win,764),{top:727,bottom:765});
+  const box=(className,top,bottom)=>({className,tagName:'DIV',firstElementChild:null,getBoundingClientRect:()=>rect(top,bottom)});
+  const sizer={children:[box('el-p',500,690),box('el-h3',700,722),h4,box('el-p',775,900)]};
+  const cut=P.pageCut(P.unitAt(sizer,764,win,764),20,784);
+  assert.equal(cut,727);
+  assert.equal(P.keepHeading(sizer,cut,20),700);
+});
+
 test("方向键、翻页键、空格各翻一页；带修饰键的不管", () => {
   assert.equal(P.keyDirection({ key: "ArrowRight" }), 1);
   assert.equal(P.keyDirection({ key: "ArrowDown" }), 1);

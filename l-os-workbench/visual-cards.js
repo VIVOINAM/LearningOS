@@ -1,5 +1,5 @@
 "use strict";
-// 图文卡（7.7.0）：一张卡 = 一张图 + 一句话，翻面是「为什么」和出处。
+// 图文卡（7.7.0）：一张卡 = 一张图 + 一句话，翻面是「为什么」、出处和参考（7.7.2）。
 // 卡片是笔记，不是数据：一课一篇 `03 知识库/图文卡/<代码 课名>/<YYYY-MM-DD 主题>.md`，
 // 每个 `## 标题` 是一张卡。写法见 docs/图文卡规范.md；这里是解析契约，纯函数，测试直接读库里的真卡组。
 
@@ -33,6 +33,13 @@ function plainInline(text) {
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
 }
 
+/** 参考那一行：wikilink 只留显示文字，外链 [文字](https://…) 留着给视图做成链接。 */
+function refInline(text) {
+  return String(text || '').replace(/<!--[^]*?-->/g, '')
+    .replace(/\[\[([^\]|]+)\|?([^\]]*)\]\]/g, (_, target, label) => label || target.split('#').pop().split('/').pop())
+    .replace(/\[([^\]]+)\]\((?!https?:\/\/)(?:[^()]|\([^()]*\))*\)/g, '$1').replace(/\s+/g, ' ').trim();
+}
+
 /** 一句话的字数：公式和粗体记号不算字。 */
 function lineLength(text) {
   return [...String(text || '').replace(/\*\*|\$/g, '').replace(/\s+/g, '')].length;
@@ -47,7 +54,7 @@ function parseImage(line) {
 }
 
 function parseCard(title, lines, key) {
-  const card = {key, title: title.trim(), image: null, line: '', back: [], source: null, sourceText: '', problems: []};
+  const card = {key, title: title.trim(), image: null, line: '', back: [], source: null, sourceText: '', refs: [], problems: []};
   let block = [];
   const flush = () => { if (block.length) card.back.push(plainInline(block.join(' '))); block = []; };
   for (const raw of lines) {
@@ -65,6 +72,9 @@ function parseCard(title, lines, key) {
     }
     const src = line.match(/^(?:\*\*)?出处(?:\*\*)?[：:]\s*(.*)$/);
     if (src) { flush(); card.source = parseLink(src[1]); card.sourceText = plainInline(src[1]); continue; }
+    // 参考：借鉴的教材、图号和在线链接。和出处一样单独一段，可以有几段。
+    const ref = line.match(/^(?:\*\*)?参考(?:\*\*)?[：:]\s*(.*)$/);
+    if (ref) { flush(); ref[1] && card.refs.push(refInline(ref[1])); continue; }
     block.push(line);
   }
   flush();

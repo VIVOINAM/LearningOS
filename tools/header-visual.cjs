@@ -43,9 +43,19 @@ module.exports=async function headerChecks(page,out){
   }
   assert.deepEqual(bad,[],'页头');
   await page.setViewportSize({width:1366,height:768});await page.evaluate(()=>v.setTab('today'));await page.waitForTimeout(120);
+  const museum=page.getByRole('button',{name:'历史陈列博物馆',exact:true});
+  const dateBox=await page.locator('.os-page-status').boundingBox();
+  const museumBox=await museum.boundingBox();
+  assert.ok(dateBox&&museumBox&&museumBox.x>=dateBox.x+dateBox.width&&museumBox.y<dateBox.y+dateBox.height,'博物馆入口在今日页日期旁');
+  await museum.press('Enter');
+  assert.equal(await page.evaluate(()=>window.openedPath),'00 工作台/历史陈列博物馆.md');
   await page.locator('.os-header').screenshot({path:path.join(shots,'header-1366-today.png')});
   await page.setViewportSize({width:1100,height:720});await page.waitForTimeout(120);
   await page.locator('.os-header').screenshot({path:path.join(shots,'header-1100-today.png')});
+  await page.setViewportSize({width:420,height:580});
+  await museum.click();
+  await page.evaluate(()=>v.setTab('tasks'));
+  assert.equal(await museum.isVisible(),false,'博物馆入口只在今日页显示');
   await page.evaluate(b=>{const w=window.widgets.data.weather;if(b.code===undefined)delete w.cache;else w.cache.code=b.code;window.widgets.repaint?.();v.webeepBtn.hidden=b.webeep;return v.setTab(b.tab);},before);
   await page.setViewportSize({width:1440,height:900});
   console.log(`页头天气：最长天气「雷阵雨伴冰雹 · 米兰」、WeBeep 按钮在，${results.filter(r=>r.shown).length} 种页面×尺寸都没截断、没挤出按钮。`);

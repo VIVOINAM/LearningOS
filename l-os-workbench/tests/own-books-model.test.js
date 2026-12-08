@@ -86,7 +86,9 @@ test("库里真实的登记表：book/ 每份 PDF 都登记了，MATLAB 手册�
   assert.deepEqual(books.filter(b => b.missingPdf).map(b => b.title), [], "登记的 PDF 都要在库里");
   const matlab = books.find(b => b.title.includes("MATLAB"));
   assert.equal(matlab.planPath, "02 项目/编写化工过程计算MATLAB手册.md");
-  assert.deepEqual(matlab.pages, {done:197, total:200, unit:""});
+  // 页数随手册重编变化（2026-11-04 197 → 198），这里只查读得到进度，不写死真实页数。
+  assert.equal(matlab.pages.total, 200);
+  assert.ok(matlab.pages.done > 0 && matlab.pages.done <= matlab.pages.total);
   // 计划中的书还没有 PDF（静力学下册），不算进一一对应。
   assert.equal(books.filter(b => b.pdf).length, pdfs.length);
 });

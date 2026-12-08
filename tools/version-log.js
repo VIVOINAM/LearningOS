@@ -14,13 +14,13 @@
  * 不依赖 Obsidian，可直接 node --test。
  */
 
-const { releases } = require("./changelog.js");
+const { releases, splitHistory } = require("./changelog.js");
 
 const HEADER = [
   "# 版本迭代",
   "",
   "> 本文由 `node tools/deploy.js` 从 `08 插件开发/CHANGELOG.md` 生成，请勿手改——下次部署会整篇覆盖。",
-  "> 要改说明去改 CHANGELOG.md。",
+  "> 新版本在上，早期各插件沿用自己的编号。L-OS 1.0 的交接及 Study Hub 前史在文末。",
 ];
 
 /** 把整篇 CHANGELOG 渲染成版本迭代笔记的正文。 */
@@ -28,14 +28,13 @@ function render(changelog) {
   const lines = [...HEADER];
   for (const release of releases(changelog)) {
     lines.push("", `## v${release.version}${release.date ? ` · ${release.date}` : " · 未发布"}`, "");
-    for (const section of release.sections) {
-      if (section.module) lines.push(`**${section.module}**`, "");
-      for (const bullet of section.bullets) lines.push(`- ${bullet}`);
-      lines.push("");
-    }
+    const body = release.body.join("\n").trim().replace(/^###[ \t]+(.+?)[ \t]*$/gm, "**$1**");
+    if (body) lines.push(body, "");
     // 保留旧日志里的版本锚点：工作台和既有笔记里的链接按它定位。
     lines.push(`<!-- l-os-version:${release.version} -->`);
   }
+  const { history } = splitHistory(changelog);
+  if (history) lines.push("", history);
   lines.push("");
   return lines.join("\n");
 }

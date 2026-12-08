@@ -4,6 +4,9 @@ const {renderKnowledge}=require('./knowledge-view');
 const {renderKnowledgeMap,knowledgeRevision}=require('./learning-hub-view');
 const {prepareProgress,renderProgress}=require('./progress-view');
 const {renderQuiz}=require('./quiz-view');
+const {renderPractice}=require('./practice-view');
+const {renderStudy,studyRevision}=require('./study-view');
+const {renderStudyLab}=require('./study-lab-view');
 const {renderOwnBooks}=require('./own-books-view');
 const {renderVisualCards,cardsRevision}=require('./visual-cards-view');
 const {prepareLearn,renderLearn,renderShelf,shelfSignature}=require('./course-home-view');
@@ -14,11 +17,9 @@ const TM=require('./task-model');
 const {el, btn: domBtn}=require('../shared/dom');
 const {ItemView, Modal, Notice, setIcon} = require('obsidian');
 const {dueState} = require('./due');
-const {renderMarkdown,markdownOwner} = require('../l-os-study/core/markdown-render');
-const {toObsidianMarkdown,changesOnPaste} = require('../l-os-study/core/formula-model');
 const TT = require('./timetable-model');
 const CL = require('./class-ledger');
-const {dayKey, focusSnapshot, studySnapshot, heatmapData, rankTodayTasks} = require('./console-model');
+const {dayKey, focusSnapshot, studySnapshot, heatmapData} = require('./console-model');
 // 5.3 把六个页内分段提到了顶层，理由是「藏得太深」。6.3 收回去，理由是
 // 那六个目的地的数据量撑不起一个顶层入口——疑问常年 1 条，课程九张卡片里
 // 八张写着同一句模板下一步。把 1 条数据提到顶层，得到的是一个 550px 空白的
@@ -36,9 +37,18 @@ const NAV = [
   // 自编教材紧跟学习：教材页是全库 PDF 检索，这一页只管自己写的书——写到哪、按哪份计划写。
   ['ownbooks','自编教材','book-marked',['ownbooks']],
   ['summaries','总结笔记','notebook-pen',['summaries']],
-  ['knowledge','知识地图','network',['knowledge']],
-  // 周五自测和知识地图平级：答题结果写回地图的掌握度，两者一来一回。
-  ['quiz','周五自测','clipboard-check',['quiz']],
+  // 7.11.0 知识地图不占侧栏，并进学习：学习页右上角「知识地图 ›」进去，是学习底下的二级页（PARENT_OF、LEAVES 另记），
+  // 页头「← 学习」或「← 课名」回来。tab id、Alt+4、命令和各页跳过去的链接都照旧。
+  // 7.8.0 练习接过周五自测的位置和 Alt+9：互动 HTML 练习页，进度由页面报上来，今日页、课程主页、学习进展都读它。
+  // 周五自测照行动的办法收起：代码、题库和作答都还在，'quiz' 留在 LEAVES 里（命令「切换到「周五自测」」还在），
+  // 只是不占侧栏，今日页、学习页、学习进展也不再读它（quiz-store.ENABLED）。恢复时把这一行换回
+  // ['quiz','周五自测','clipboard-check',['quiz']]，ENABLED 改回 true。
+  ['practice','练习','dumbbell',['practice']],
+  // 研读实验室：已取代原课堂笔记叙事推演流（study-flow-view.js），接管原 notestudy 位置，承载 项目/研读实验室/成品/*.html 零基础交互实验台。
+  // id 沿用 notestudy（旧已存标签页重载后直接落到这里；不叫 study，避免与 V5.1 旧课程页冲突）。
+  ['notestudy','研读实验室','flask-conical',['notestudy']],
+  // 7.11.0 复习速刷：按接上 · 认 · 推 · 例 · 辨 · 收六站抽查课堂笔记（study-view.js），与研读实验室在页眉互切。
+  ['notereview','复习速刷','zap',['notereview']],
   // 7.5.6 起间隔复习暂时收起：分段、命令都拿掉，旧 id 落到学习进展（MERGED）。页面代码 renderRecall 留着，恢复时把 'recall' 加回这里。
   ['outcomes','学习进展','lightbulb',['outcomes']],
   // 学习热力原来是回顾里的第二段，7.4 并进课堂回顾那一页的下半截，回顾只剩一页。
@@ -56,24 +66,25 @@ const LEAF_LABELS = {
   courses:'课程', books:'书架', questions:'待解疑问',
   ownbooks:'自编教材',
   summaries:'总结笔记',
-  knowledge:'知识地图', quiz:'周五自测', outcomes:'学习进展', library:'资料索引', recall:'间隔复习',
+  knowledge:'知识地图', quiz:'周五自测', practice:'练习', notestudy:'研读实验室', notereview:'复习速刷', outcomes:'学习进展', library:'资料索引', recall:'间隔复习',
   daily:'回顾',
   schedule:'课表',
   reader:'背景朗读',
 };
 // questions 不是一页了，留在这里只为「切换到「待解疑问」」这条命令还在，落到书架顶上的疑问。
-const LEAVES = [...NAV.flatMap(([,,,ids]) => ids),'library','questions','tasks'];
+const LEAVES = [...NAV.flatMap(([,,,ids]) => ids),'library','knowledge','questions','tasks','quiz'];
 // 快捷键按 id 固定，不按侧栏顺序：新入口插在中间，已经练熟的 Alt+1–9 一个都不挪。
 // 数字键用完了：朗读不带默认快捷键（命令照样有，可在快捷键设置里自己绑）。
-const NAV_KEYS={today:1,cards:2,learn:3,knowledge:4,review:5,schedule:6,summaries:7,outcomes:8,quiz:9,ownbooks:0};
+const NAV_KEYS={today:1,cards:2,learn:3,knowledge:4,review:5,schedule:6,summaries:7,outcomes:8,practice:9,ownbooks:0};
 const PARENT_OF = new Map(NAV.flatMap(([nav,,,ids]) => ids.map(id => [id, nav])));
 PARENT_OF.set('library','learn');
+PARENT_OF.set('knowledge','learn');
 const SECTIONS_OF = new Map(NAV.map(([nav,,,ids]) => [nav, ids]));
 /** 顶层入口的 id 也接受：落到它的第一个分段。 */
 // 并掉的分段：旧 id（存下来的 consoleTab、链接、命令）落到它并进去的那一页。
 // projects：7.6 起大项目并进行动页的列表栏（setTab 里另记一笔，落到第一个项目）。
 // questions：7.5.4 起并进书架（setTab 里另记一笔，滚到疑问那一段）。
-const MERGED = {heatmap:'daily', projects:'tasks', questions:'books', recall:'outcomes'};
+const MERGED = {heatmap:'daily', projects:'tasks', questions:'books', recall:'outcomes', studylab:'notestudy'};
 const resolveTab = (id) => (SECTIONS_OF.has(id) ? SECTIONS_OF.get(id)[0] : MERGED[id] || id);
 // 课表时段的身份。同一门课同一天可以有两节（周一的数学分析），所以要带上开始时间和教室。
 const classKey = (slot) => `${slot.day}-${slot.start}-${slot.course.id}-${slot.room}`;
@@ -117,7 +128,6 @@ function title(path) { return String(path || '').split('/').pop().replace(/\.(md
 function setText(node, value) { if (node && node.textContent !== value) node.textContent = value; }
 function clock(seconds) { const n = Math.max(0, Math.ceil(seconds || 0)); return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`; }
 function noteFile(f) { return f.extension === 'md' && !/^(\.|08 插件开发\/|99 模板\/|版本管理\/)/.test(f.path); }
-function previewText(text, heading = '') { return String(text || '').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').replace(/<!--[^]*?-->/g,'').replace(/^\s*# ([^\r\n]+)\r?\n/, (line,title) => title.trim()===heading ? '' : line).slice(0, 1800); }
 function dateForDay(key) {
   const [year, month, date] = String(key || '').split('-').map(Number);
   return new Date(year, month - 1, date, 12, 0, 0, 0);
@@ -141,6 +151,49 @@ function dayTooltip(day) {
   return `${day.key}：${day.count} 个番茄钟 · ${durationLabel(day.seconds)} · ${day.sessions.map(sessionRange).join('、')}`;
 }
 
+// 融合单主页模式：接管 Obsidian 标题栏左上角「←」后退按钮，无论当前是否铺满或有无历史，一律亮起并一键直返首页仪表盘。
+function bindFusedBack(view) {
+  const host = view.containerEl;
+  const findBack = () => host?.querySelector('.view-header-nav-buttons .clickable-icon');
+  let saved = null;
+  let boundEl = null;
+  const restore = () => {
+    if (!saved || !boundEl) return;
+    for (const [name, value] of saved) value === null ? boundEl.removeAttribute(name) : boundEl.setAttribute(name, value);
+    boundEl.classList.remove('os-fused-back-home');
+    saved = null; boundEl = null;
+  };
+  const paint = () => {
+    const back = findBack();
+    if (!back) return;
+    if (boundEl && boundEl !== back) restore();
+    boundEl = back;
+    if (!saved) saved = ['aria-label', 'aria-disabled', 'tabindex'].map(name => [name, back.getAttribute(name)]);
+    back.classList.add('os-fused-back-home');
+    back.setAttribute('aria-label', '返回首页仪表盘');
+    back.setAttribute('aria-disabled', 'false');
+    back.setAttribute('tabindex', '0');
+  };
+  const activate = event => {
+    const back = findBack();
+    if (!back || !back.contains(event.target)) return;
+    if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    Promise.resolve(view.goFusedHome()).catch(err => new Notice(err.message || String(err)));
+  };
+  host?.addEventListener('click', activate, true);
+  host?.addEventListener('keydown', activate, true);
+  return {
+    paint,
+    destroy() {
+      restore();
+      host?.removeEventListener('click', activate, true);
+      host?.removeEventListener('keydown', activate, true);
+    },
+  };
+}
+
 class ConsoleView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf); this.plugin = plugin;
@@ -154,11 +207,47 @@ class ConsoleView extends ItemView {
     this.generation = 0; this.closed = false; this.selectedPath = ''; this.listPage = 0;
   }
   getViewType() { return 'l-os-workbench'; }
-  getDisplayText() { return 'Learning OS'; }
-  getIcon() { return 'layout-dashboard'; }
+  getDisplayText() {
+    if (this.plugin?.hasFusedHome?.()) return LEAF_LABELS[this.tab] || 'Learning OS';
+    return 'Learning OS';
+  }
+  getIcon() {
+    if (this.plugin?.hasFusedHome?.()) {
+      const parent = PARENT_OF.get(this.tab);
+      const nav = NAV.find(([id]) => id === parent || id === this.tab);
+      if (nav?.[2]) return nav[2];
+    }
+    return 'layout-dashboard';
+  }
+  getState() { return { tab: this.tab }; }
+  async setState(state, result) {
+    if (state?.tab) {
+      const next = resolveTab(state.tab);
+      if (LEAVES.includes(next) && next !== this.tab) {
+        this.tab = next;
+        this.plugin.data.consoleTab = next;
+        if (this.content && !this.closed) await this.refresh(true);
+      }
+    }
+    await super.setState(state, result);
+    this.fusedBack?.paint?.();
+  }
+  async goFusedHome() {
+    await this.flushEdits();
+    const back = this.leaf?.history?.backHistory;
+    if (Array.isArray(back) && back.length > 0 && back[back.length - 1]?.state?.type === 'dashboard-canvas-view') {
+      await this.leaf.history.back();
+      return;
+    }
+    await this.plugin.openFusedHome(this.leaf);
+  }
   owner(id) { return this.plugin.app.plugins.getPlugin(id); }
   async onOpen() {
     this.closed = false; this.plugin.views.add(this); this.renderShell();
+    if (this.plugin.hasFusedHome?.()) {
+      this.fusedBack = bindFusedBack(this);
+      this.fusedBack.paint();
+    }
     this.registerEvent(this.plugin.app.workspace.on('learningos:focus-changed', () => this.refresh().catch(console.error)));
     this.registerEvent(this.plugin.app.workspace.on('l-os-recall:changed', () => this.refresh().catch(console.error)));
     this.registerEvent(this.plugin.app.workspace.on('l-os-capture:changed', () => this.refresh().catch(console.error)));
@@ -167,7 +256,7 @@ class ConsoleView extends ItemView {
     if(this.plugin.app.metadataCache?.on)this.registerEvent(this.plugin.app.metadataCache.on('changed',file=>{if((this.tab==='summaries'||this.tab==='courses')&&file.path.includes('/课堂笔记/'))this.refresh().catch(console.error);if(this.tab==='ownbooks'&&(file.path==='04 创作/自编教材.md'||file.path.startsWith('02 项目/')))this.refresh().catch(console.error);}));
     await this.refresh();
   }
-  async onClose() { this.readerCleanup?.();this.readerCleanup=null;this.outcomeCleanup?.();this.outcomeCleanup=null;this.knowledgeCleanup?.();this.knowledgeCleanup=null;this.quizCleanup?.();this.quizCleanup=null; this.summaryCleanup?.();this.summaryCleanup=null; this.learnCleanup?.(); this.todayCleanup?.(); this.heatObserver?.disconnect(); this.webeepOff?.(); this.closed = true; ++this.generation; this.plugin.views.delete(this); for (const mount of this.widgetMounts || []) mount.destroy?.(); this.widgetMounts = []; this.widgetMount = null; clearTimeout(this.searchTimer); clearTimeout(this.blurTimer); }
+  async onClose() { this.closed = true; this._practiceActive = false; this.fusedBack?.destroy?.(); this.fusedBack = null; this.readerCleanup?.();this.readerCleanup=null;this.outcomeCleanup?.();this.outcomeCleanup=null;this.knowledgeCleanup?.();this.knowledgeCleanup=null;this.quizCleanup?.();this.quizCleanup=null;this.practiceCleanup?.();this.practiceCleanup=null;this.studyLabCleanup?.();this.studyLabCleanup=null;this.studyCleanup?.();this.studyCleanup=null; this.summaryCleanup?.();this.summaryCleanup=null; this.learnCleanup?.(); this.todayCleanup?.(); this.heatObserver?.disconnect(); this.webeepOff?.(); ++this.generation; this.plugin.views.delete(this); this.plugin.syncPracticeStatusBar?.(this.contentEl?.ownerDocument); for (const mount of this.widgetMounts || []) mount.destroy?.(); this.widgetMounts = []; this.widgetMount = null; clearTimeout(this.searchTimer); clearTimeout(this.blurTimer); }
   /**
    * 页头第二行：这一页自己的状态。
    *
@@ -228,6 +317,7 @@ class ConsoleView extends ItemView {
       }
       // 学习进展：第几周、几门课在学、需巩固几个（prepareProgress 算好）。
       case 'outcomes': return this.progressPrep?.status || '';
+      case 'notestudy': return '零基础交互实验台';
       case 'reader': { const reader = this.owner('l-os-reader'); return reader?.summary ? reader.summary() : '背景朗读插件未启用'; }
       case 'recall': {
         const cards = s.cards || [];
@@ -240,6 +330,7 @@ class ConsoleView extends ItemView {
   }
   renderShell() {
     const root = this.contentEl; root.replaceChildren(); root.classList.add('os-root');
+    root.classList.toggle('is-fused', !!this.plugin.hasFusedHome?.());
     const app = el(root, 'div', 'os-app');
     const rail = el(app, 'aside', 'os-rail');
     const brand = el(rail, 'div', 'os-brand'); el(brand, 'span', 'os-mark', 'L');
@@ -263,10 +354,17 @@ class ConsoleView extends ItemView {
     el(foot, 'span', 'os-local', '完全离线');
     const main = el(app, 'main', 'os-main');
     const header = el(main, 'header', 'os-header');
-    const heading = el(header, 'div', 'os-heading'); this.titleEl = el(heading, 'h1');
+    const heading = el(header, 'div', 'os-heading');
+    this.fusedHomeBtn = btn(heading, '', () => this.goFusedHome(), 'os-quiet os-fused-home-btn');
+    this.fusedHomeBtn.title = '返回首页仪表盘'; this.fusedHomeBtn.setAttribute('aria-label', '返回首页仪表盘');
+    setIcon?.(el(this.fusedHomeBtn, 'span', 'os-icon'), 'arrow-left');
+    el(this.fusedHomeBtn, 'span', '', '首页');
+    this.titleEl = el(heading, 'h1');
     const subhead = el(heading, 'div', 'os-subhead');
     this.sectionEl = el(subhead, 'nav', 'os-sections'); this.sectionEl.setAttribute('aria-label', '页内分段');
     this.pageStatusEl = el(subhead, 'p', 'os-page-status');
+    this.museumLink = btn(subhead, '历史陈列博物馆', () => this.plugin.open('00 工作台/历史陈列博物馆.md'), 'os-quiet os-museum-link');
+    this.museumLink.hidden = true;
     // 从学习页的课程主页跳到地图、自测、总结笔记、学习进展、行动页时，这里出一个「← 课名」。
     this.returnEl = btn(subhead, '', () => this.backToCourse(), 'os-quiet os-course-return'); this.returnEl.hidden = true;
     const actions = el(header, 'div', 'os-header-actions');
@@ -277,7 +375,10 @@ class ConsoleView extends ItemView {
     // WeBeep 同步：库里有 课程文件/.webeep/sync.py 才出；同步中图标转圈、字变「同步中…」，再点停止。窄于 1280 只留图标。
     this.webeepBtn = btn(actions, '', () => WB.toggle(this.plugin, {
       notice: (text, ms) => new Notice(text, ms),
-      onDone: () => this.refresh(true),
+      onDone: () => {
+        this.refresh(true);
+        this.plugin.app.workspace.trigger('l-os-webeep:changed');
+      },
     }), 'os-quiet os-header-webeep');
     this.webeepBtn.hidden = true;
     setIcon?.(el(this.webeepBtn, 'span', 'os-icon'), 'refresh-cw');
@@ -290,8 +391,14 @@ class ConsoleView extends ItemView {
     };
     paintSync(WB.running()); this.webeepOff?.(); this.webeepOff = WB.onChange(paintSync);
     WB.available(this.plugin.app).then(ok => { this.webeepBtn.hidden = !ok; }).catch(console.error);
-    btn(actions, '今日日记', () => this.plugin.openDaily(), 'os-quiet');
-    btn(actions, '＋ 新任务', () => this.newTask(), 'os-primary');
+    btn(actions, '今日日记', () => this.plugin.openDaily(), 'os-quiet os-header-dup');
+    btn(actions, '＋ 新任务', () => this.newTask(), 'os-primary os-header-dup');
+    const modBtn = btn(actions, '', () => this.showModules(), 'os-quiet os-header-gear os-fused-only');
+    modBtn.setAttribute('aria-label', '模块与版本'); modBtn.title = '模块与版本';
+    setIcon?.(el(modBtn, 'span', 'os-icon'), 'boxes');
+    const refBtn = btn(actions, '', async () => { await this.flushEdits(); return this.refresh(true); }, 'os-quiet os-header-gear os-fused-only');
+    refBtn.setAttribute('aria-label', '刷新'); refBtn.title = '刷新';
+    setIcon?.(el(refBtn, 'span', 'os-icon'), 'rotate-cw');
     // 挂件设置从左栏挪到右上角：左栏那个入口要鼠标移进去才浮出来，而且占着挂件区的一行。
     // 放在最右端，只画齿轮——它是设置，不是常用操作，不该和「新任务」一样宽。
     this.widgetGear = btn(actions, '', () => this.owner('l-os-widgets')?.openSettings?.(), 'os-quiet os-header-gear');
@@ -347,6 +454,10 @@ class ConsoleView extends ItemView {
     }
   }
   async setTab(id) {
+    if (this.plugin.hasFusedHome?.() && resolveTab(id) === 'today') {
+      await this.goFusedHome();
+      return;
+    }
     await this.flushEdits();this.editors.clear();
     if (id === 'projects') this.pendingProjects = true;
     if (id === 'questions') this.pendingQuestions = true;
@@ -356,6 +467,7 @@ class ConsoleView extends ItemView {
     this.scheduleWeek = 0; this.scheduleSelected = '';
     this.plugin.data.consoleTab = this.tab;
     await this.plugin.save(); await this.refresh(true);
+    this.leaf?.updateHeader?.();
   }
   async refresh(force = false) {
     if (this.closed || !this.content) return;
@@ -363,6 +475,12 @@ class ConsoleView extends ItemView {
     // 清空它并重新排版公式；切题、返回课程和手动刷新均显式传 force。
     // quizCleanup 在异步读取题库前已建立，也保护仍在加载中的题面。
     if (!force && this.tab === 'quiz' && this.quizCleanup) return;
+    // 练习页与研读实验室同理：页面每存一次档就写一次库，后台刷新要是重画，iframe 就整页重载。
+    if (!force && this.tab === 'practice' && this.practiceCleanup) return;
+    if (!force && this.tab === 'notestudy' && this.studyLabCleanup) return;
+    // 复习速刷（六站）：遮着的、看了提示的、数值自查填了一半的，后台刷新都不该冲掉；只有这一篇（或前两篇）改了才重画。
+    const studyRev=this.tab==='notereview'?studyRevision(this):null;
+    if(!force&&studyRev!==null&&this.studyCleanup&&this.renderedStudyRevision===studyRev)return;
     const notesRevision=this.tab==='summaries'?summaryRevision(this):null;
     if(!force&&notesRevision!==null&&this.renderedSummaryRevision===notesRevision&&this.content.classList.contains('os-page-summaries'))return;
     const mapRevision=this.tab==='knowledge'?knowledgeRevision(this):null;
@@ -423,13 +541,14 @@ class ConsoleView extends ItemView {
     if (shelf && !force && shelf === this.renderedShelfSignature && this.content.classList.contains('os-page-books')) { this.dirty = false; return; }
     this.titleEl.textContent = LEAF_LABELS[this.tab] || '今日';
     this.pageStatusEl.textContent = this.pageStatus();
+    this.museumLink.hidden = this.tab !== 'today';
     const parent = PARENT_OF.get(this.tab);
     for (const [id,b] of this.nav) { b.classList.toggle('is-active', id === parent); b.setAttribute('aria-current', id === parent ? 'page' : 'false'); }
     this.renderSections(parent);
     // 今日页的数据刷新复用专注面板，避免拆掉正在播放的圆环与读数。
     const keepFocus = this.tab === 'today' && this.focusPanel?.isConnected && this.focusPanelOwner === this.owner('l-os-focus');
     if (!keepFocus) { this.focusPanel = null; this.timerEl = null; }
-    this.readerCleanup?.();this.readerCleanup=null;this.outcomeCleanup?.();this.outcomeCleanup=null;this.knowledgeCleanup?.();this.knowledgeCleanup=null;this.quizCleanup?.();this.quizCleanup=null;this.summaryCleanup?.();this.summaryCleanup=null;this.heatObserver?.disconnect();this.heatObserver=null;this.learnCleanup?.();this.learnCleanup=null;this.todayCleanup?.();this.todayCleanup=null;
+    this.readerCleanup?.();this.readerCleanup=null;this.outcomeCleanup?.();this.outcomeCleanup=null;this.knowledgeCleanup?.();this.knowledgeCleanup=null;this.quizCleanup?.();this.quizCleanup=null;this.practiceCleanup?.();this.practiceCleanup=null;this.studyLabCleanup?.();this.studyLabCleanup=null;this.studyCleanup?.();this.studyCleanup=null;this.summaryCleanup?.();this.summaryCleanup=null;this.heatObserver?.disconnect();this.heatObserver=null;this.learnCleanup?.();this.learnCleanup=null;this.todayCleanup?.();this.todayCleanup=null;
     this.content.className = `os-content os-page-${this.tab}`; this.content.replaceChildren();this.editors.clear();this.closeTaskCard=null;this.focusQuickAdd=null;this.focusCard=null;
     this.statusEl.textContent = `${stats.open} 项待办 · ${this.snapshot.cards.filter(c => c.due <= Date.now()).length} 篇待复习`;
     if (!capture?.index) this.statusEl.textContent = '行动索引未启用 · 在模块与版本中检查插件';
@@ -439,6 +558,9 @@ class ConsoleView extends ItemView {
       case 'books': await renderShelf(this); break;
       case 'knowledge': await renderKnowledgeMap(this); break;
       case 'quiz': await renderQuiz(this); break;
+      case 'practice': await renderPractice(this); break;
+      case 'notestudy': await renderStudyLab(this); break;
+      case 'notereview': await renderStudy(this); break;
       case 'outcomes': renderProgress(this, progress); break;
       case 'library': this.renderKnowledge(); break;
       case 'summaries': await renderSummaries(this); break;
@@ -455,12 +577,15 @@ class ConsoleView extends ItemView {
     this.renderedMapRevision=this.tab==='knowledge'?mapRevision:null;
     this.renderedSummaryRevision=this.tab==='summaries'?notesRevision:null;
     this.renderedCardsRevision=this.tab==='cards'?cardsRev:null;
+    this.renderedStudyRevision=this.tab==='notereview'?studyRev:null;
     this.renderedLearnSignature=this.tab==='courses'?learn.signature:null;
     this.renderedTodaySignature=this.tab==='today'&&todayPrep?todayPrep.signature:null;
     this.renderedShelfSignature=shelf;
     this.renderedProgressSignature=this.tab==='outcomes'?progress.signature:null;
     for (const [key,top] of scroll) { const e = [...this.content.querySelectorAll('[data-scroll]')].find(e => e.dataset.scroll === key); if (e) e.scrollTop = top; }
     this.paintCourseReturn();
+    this.fusedBack?.paint?.();
+    this.leaf?.updateHeader?.();
     this.dirty = false; this.tick();
   }
   panel(parent, heading, overline = '', cls = '') {
@@ -1067,13 +1192,16 @@ class ConsoleView extends ItemView {
     this.returnEl.hidden = !show;
     if (!show) return;
     this.returnEl.textContent = `← ${back.title}`;
-    this.returnEl.setAttribute('aria-label', back.from === 'today' ? '回到今日' : back.from === 'outcomes' ? '回到学习进展' : `回到${back.title}的课程主页`);
+    this.returnEl.setAttribute('aria-label', back.from === 'today' ? '回到今日' : back.from === 'outcomes' ? '回到学习进展' : back.from === 'books' ? '回到书架'
+      : back.course ? `回到${back.title}的课程主页` : '回到学习');
   }
   async backToCourse() {
     const back = this.courseReturn;
     if (!back) return;
     // 从今日页跳过来的（page-links 的 TODAY）：回今日页。
     if (back.from === 'today') { this.courseReturn = null; await this.setTab('today'); return; }
+    // 从书架右上角「知识地图 ›」进来的（page-links 的 fromShelf）：回书架，停在那门课。
+    if (back.from === 'books') { this.shelfState = {...(this.shelfState || {}), course: back.course || ''}; this.courseReturn = null; await this.setTab('books'); return; }
     // 从学习进展跳过来的（page-links 的 fromProgress）：回学习进展，停在那门课。
     if (back.from === 'outcomes') { this.outcomeState = {...(this.outcomeState || {}), course: back.course || '', path: ''}; this.courseReturn = null; await this.setTab('outcomes'); return; }
     this.learnState = {...(this.learnState || {}), course: back.course};
@@ -1146,7 +1274,9 @@ class ConsoleView extends ItemView {
       modal.contentEl.classList.add('os-modules','os-modules-modal');el(modal.contentEl,'h2','',`Learning OS ${version}`);el(modal.contentEl,'p','','模块可以单独停用，版本随整体发布。');
       for(const [id,label] of MODULES){const owner=this.owner(id);const row=el(modal.contentEl,'div','os-file-row');el(row,'strong','',label);el(row,'span','',owner?'已启用':'未启用');}
       btn(modal.contentEl,'打开版本迭代',()=>{modal.close();return this.plugin.openVersionLog();},'os-primary');
-      el(modal.contentEl,'p','os-muted',`导航快捷键：${NAV.filter(([id])=>id in NAV_KEYS).map(([id,label])=>`Alt+${NAV_KEYS[id]} ${label}`).join(' · ')}。可在 Obsidian 快捷键设置中搜索「L-OS 工作台：切换到」改键。窄窗口用页内切换查看行动或专注，列表可单独滚动。`);
+      // 知识地图（7.11.0 并进学习）不在侧栏了，Alt+4 照旧：按键表从 NAV_KEYS 列，不从侧栏列。
+      const keyLabel=id=>NAV.find(([nav])=>nav===id)?.[1]||LEAF_LABELS[id]||id;
+      el(modal.contentEl,'p','os-muted',`导航快捷键：${Object.entries(NAV_KEYS).sort((a,b)=>(a[1]||10)-(b[1]||10)).map(([id,key])=>`Alt+${key} ${keyLabel(id)}`).join(' · ')}。可在 Obsidian 快捷键设置中搜索「L-OS 工作台：切换到」改键。窄窗口用页内切换查看行动或专注，列表可单独滚动。`);
     };modal.open();
   }
 }

@@ -94,15 +94,35 @@ function imageIn(line) {
  * 标题末尾的页码拆出来，放到目录行右边当徽标：「4.2 静水总压力（spinte，p.26–30）」
  * → 标题「4.2 静水总压力（spinte）」、页码「p.26–30」。只认结尾那一对括号——
  * 「讲义 p.1–32：衡算方程」里的页码是标题的一部分，不拆。
+ *
+ * 括号里按「，；」分段，恰好一段是页码才拆：「（p.10，已发布资料整理）」留下「（已发布资料整理）」；
+ * 「（题目 p.2；解答 p.4–5）」有两处页码，拆哪个都不对，原样留着。一段算页码，要带「p.」「第」「页」之一，
+ * 页码可以是一串（「第 2、24、28 页」）。页码前的出处是通名（板书、PDF、讲义、课件）就跟着拆走——
+ * 一篇里处处都是它；E03、L01、往年讲义这类分得出是哪份材料的，留在括号里。
  */
-const PAGES = /\s*([（(])\s*(?:([^（）()]*?)\s*[，,；;]\s*)?(?:pp?\.\s*|(?:PDF\s*)?第\s*)(\d+(?:\s*[–—~-]\s*\d+)?)\s*页?\s*[）)]\s*$/i;
+const TAIL = /(\s*)([（(])([^（）()]*)[）)]\s*$/;
+const PAGE_PART = /^(.*?)\s*(pp?\.\s*|第\s*)?(\d+(?:\s*[–—~-]\s*\d+)?(?:\s*、\s*\d+(?:\s*[–—~-]\s*\d+)?)*)\s*(页)?$/i;
+const PLAIN_SOURCE = /^(?:PDF|板书|讲义|课件|本课件|原件|教材)?$/i;
 function pageOf(heading) {
   const text = String(heading || "");
-  const m = PAGES.exec(text);
+  const m = TAIL.exec(text);
   if (!m || m.index === 0) return { title: text, page: "" };
-  const close = m[1] === "（" ? "）" : ")";
-  const kept = m[2] ? /^\s*/.exec(m[0])[0] + m[1] + m[2] + close : "";
-  return { title: text.slice(0, m.index) + kept, page: "p." + m[3].replace(/\s/g, "").replace(/[—~-]/g, "–") };
+  const parts = m[3].split(/(\s*[，,；;]\s*)/); // 偶数位是段，奇数位是分隔符
+  const hits = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const p = PAGE_PART.exec(parts[i].trim());
+    if (p && (p[2] || p[4])) hits.push({ i, source: p[1].trim(), pages: p[3] });
+  }
+  if (hits.length !== 1) return { title: text, page: "" };
+  const [{ i, source, pages }] = hits;
+  if (!PLAIN_SOURCE.test(source)) parts[i] = source;
+  else parts.splice(i > 0 ? i - 1 : i, 2); // 连同它前面（打头的就是后面）的分隔符
+  const inner = parts.join("").trim();
+  const close = m[2] === "（" ? "）" : ")";
+  return {
+    title: text.slice(0, m.index) + (inner ? m[1] + m[2] + inner + close : ""),
+    page: "p." + pages.replace(/\s/g, "").replace(/[—~-]/g, "–"),
+  };
 }
 
 /** 当前章节和它的每一级上级（标题下标）。 */
@@ -430,6 +450,104 @@ function problemAt(doc, line) {
   return null;
 }
 
+/** 对照只使用题目自身子树或当前小节直属内容，不借用其他题的图。 */
+function contrastCard(doc, active) {
+  if (!doc || !doc.headings[active]) return null;
+  for (const i of chainOf(doc.headings, active)) {
+    if (!isProblem(doc, i)) continue;
+    const original = problemCard(doc, i);
+    if (!original) return null;
+    const end = subtreeEnd(doc, i), start = doc.headings[i].line;
+    let items = original.items.filter(item => item.line > start && item.line < end);
+    const source = (doc.blocks || []).filter(b => b.start > start && b.start < end).map(b => b.text).join("\n");
+    const overrides = [...source.matchAll(/<!--\s*对照主图\s*[:：]\s*图\s*(\d+)\s*-->/g)];
+    let referenceError = "";
+    if (overrides.length) {
+      const n = overrides[0][1], re = new RegExp(`^\\s*[*_]?\\s*图\\s*${n}(?!\\d)`);
+      const matches = items.filter(x => x.kind === "figure" && (re.test(x.caption || "") || re.test(x.alt || "")));
+      if (overrides.length !== 1 || matches.length !== 1) {
+        referenceError = "主图标记必须唯一匹配本题的一张图";
+        items = items.filter(x => x.kind !== "figure");
+      } else items = [matches[0], ...items.filter(x => x !== matches[0])];
+    }
+    return items.length || referenceError ? finish({ ...original, items, referenceError }) : null;
+  }
+  const items = ownItems(doc, active);
+  return items.length ? finish({ kind: "section", index: active, heading: doc.headings[active].heading, line: doc.headings[active].line, items }) : null;
+}
+
+/** 页内各源码块按可见高度投票；无法映射的块不参与。 */
+function visibleIndex(headings, blocks, fallback) {
+  const weights = new Map();
+  for (const block of blocks || []) {
+    if (!Number.isFinite(block.line) || !(block.height > 0)) continue;
+    const i = activeIndex(headings, block.line);
+    if (i >= 0) weights.set(i, (weights.get(i) || 0) + block.height);
+  }
+  if (!weights.size) return fallback;
+  return [...weights].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+}
+
+const fingerprint = text => {
+  let h = 2166136261;
+  for (const c of String(text)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(16);
+};
+function sectionBlocks(doc, index) {
+  const start = doc.headings[index].line, end = directEnd(doc, index);
+  return doc.blocks.filter(b => b.start > start && b.start < end && b.type !== "heading");
+}
+/** 固定整块内容时用相邻块指纹定位，无法唯一定位即失效，不返回旧副本。 */
+function blockReference(doc, line, markdown) {
+  const index = activeIndex(doc.headings, line), h = doc.headings[index];
+  if (!h || doc.headings.filter(x => x.heading === h.heading && x.level === h.level).length !== 1) return null;
+  const blocks = sectionBlocks(doc, index), k = blocks.findIndex(b => b.start <= line && b.end >= line);
+  if (k < 0) return null;
+  const block = blocks[k], image = imageIn(markdown);
+  const selected = String(markdown).trim(), start = block.text.indexOf(selected);
+  if (start < 0 || block.text.indexOf(selected, start + 1) >= 0) return null;
+  const whole = block.text.trim() === selected;
+  return { heading: h.heading, level: h.level, blockType: block.type, previous: k ? fingerprint(blocks[k-1].text) : null, next: k + 1 < blocks.length ? fingerprint(blocks[k+1].text) : null, image: !!image && whole, selection: !whole ? { before: block.text.slice(Math.max(0, start - 32), start), after: block.text.slice(start + selected.length, start + selected.length + 32) } : null };
+}
+function resolveBlockReference(doc, ref) {
+  const matches = doc.headings.map((h, i) => ({h, i})).filter(({h}) => h.heading === ref.heading && h.level === ref.level);
+  if (matches.length !== 1) return null;
+  const blocks = sectionBlocks(doc, matches[0].i);
+  const found = blocks.filter((b, k) => b.type === ref.blockType && (k ? fingerprint(blocks[k-1].text) : null) === ref.previous && (k+1 < blocks.length ? fingerprint(blocks[k+1].text) : null) === ref.next);
+  if (found.length !== 1) return null;
+  const block = found[0], image = ref.image ? imageIn(block.text) : null;
+  if (ref.image && !image) return null;
+  let markdown = image ? image.markdown : block.text;
+  if (ref.selection) {
+    const { before, after } = ref.selection;
+    const start = before ? block.text.indexOf(before) : 0;
+    if (start < 0 || (before && block.text.indexOf(before, start + 1) >= 0)) return null;
+    const from = start + before.length, end = after ? block.text.indexOf(after, from) : block.text.length;
+    if (end < from || (after && block.text.indexOf(after, end + 1) >= 0)) return null;
+    markdown = block.text.slice(from, end).trim();
+    if (!markdown) return null;
+  }
+  return { line: block.start, markdown };
+}
+function migratePin(doc, pin) {
+  if (!pin?.markdown) return null;
+  if (pin.label === "题目") {
+    const candidates = doc.headings.map((h, i) => ({h, i})).filter(({i}) => isProblem(doc, i)).filter(({i}) => problemCard(doc, i)?.markdown === pin.markdown);
+    if (candidates.length === 1 && doc.headings.filter(h => h.heading === candidates[0].h.heading && h.level === candidates[0].h.level).length === 1) {
+      const h = candidates[0].h; return { heading: h.heading, level: h.level, line: h.line, figure: 0 };
+    }
+  }
+  const candidates = doc.blocks.filter(b => b.text.includes(pin.markdown)).map(b => blockReference(doc, b.start, pin.markdown)).filter(Boolean);
+  return candidates.length === 1 ? { ...candidates[0], label: pin.label, line: pin.line } : null;
+}
+function figureByNumber(doc, number) {
+  const n = String(number);
+  if (!/^\d+$/.test(n)) return null;
+  const pattern = new RegExp(`^\\s*[*_]?\\s*图\\s*${n}(?!\\d)`);
+  const matches = (doc?.figures || []).filter(f => pattern.test(f.caption || "") || pattern.test(f.alt || ""));
+  return matches.length === 1 ? matches[0] : null;
+}
+
 /** 当前章节：屏幕顶上那一行之前（含）的最后一个标题。多给半行，刚贴顶的标题也算读到了。 */
 function activeIndex(headings, topLine) {
   const top = Number(topLine);
@@ -478,5 +596,5 @@ function strongRole({ lead, inItem, text, after }) {
 module.exports = {
   eligible, railWidth, pinValue, blockAt, imageIn, scan, activeIndex, outlineRows,
   pageOf, chainOf, foldedSet, sectionFigures, sectionItems, cardTitle, pickFigure, layoutMode, navWidth, figWidth,
-  isProblem, problemCard, card, problemAt, itemMarkdown, strongRole,
+  isProblem, problemCard, card, contrastCard, visibleIndex, blockReference, resolveBlockReference, migratePin, figureByNumber, problemAt, itemMarkdown, strongRole,
 };

@@ -72,7 +72,7 @@ function classDay(slots, ids, key, dir, limit = SEARCH_DAYS) {
 }
 
 /**
- * 笔记是不是只有模板：标题、那一行「时间 · 教室 · 课程主页」、「课堂记录」「课后总结」两个空标题。
+ * 笔记是不是只有模板：标题、那一行「时间 · 教室 · 课程主页」、「课前衔接与导入」「课堂核心笔记」「课后巩固与总结」等空标题。
  * 自己写的一个字都算内容。
  */
 function isShell(text) {
@@ -84,7 +84,7 @@ function isShell(text) {
     if (!line) continue;
     if (!seenTitle && /^# /.test(line)) { seenTitle = true; continue; }
     if (seenTitle && !seenInfo && (/\|课程主页\]\]/.test(line) || /^\d{1,2}:\d{2}\s*[–—-]/.test(line))) { seenInfo = true; continue; }
-    if (/^##\s*(课堂记录|课后总结)\s*$/.test(line)) continue;
+    if (/^##\s*(课前衔接与导入|课堂核心笔记|课堂记录|课后巩固与总结|课后总结)\s*$/.test(line)) continue;
     return false;
   }
   return true;

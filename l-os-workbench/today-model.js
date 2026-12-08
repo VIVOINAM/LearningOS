@@ -16,6 +16,8 @@ const CL = require('./class-ledger');
 const SOON_MINUTES = 120;
 /** 考试在这么多天以内，此刻就提醒。「还欠什么」里的考试放宽到两周。 */
 const EXAM_NOW_DAYS = 3, EXAM_DEBT_DAYS = 14;
+/** 练习：考试在这么多天以内，没练熟的题型也值得占「此刻」那张卡（和 practice-model.EXAM_DAYS 一致）。 */
+const PRACTICE_EXAM_DAYS = 14;
 /** 作业截止在这么多天以内才进「还欠什么」；逾期和今天的永远进。 */
 const TASK_DAYS = 7;
 
@@ -97,14 +99,15 @@ function unfinishedNotes(ledger, {agenda = []} = {}) {
  * 2 作业今天截止或已逾期 → 开始专注（带这条任务）
  * 3 下一节课在两小时内 → 翻上次笔记
  * 4 三天内有考试 → 课程主页
- * 5 本周自测没答完 → 继续自测；周五起提到第 2 位
+ * 5 本周自测没答完 → 继续自测；周五起提到第 2 位（7.8.0 起自测收起，quiz 恒为空）
+ * 5′ 练习有错题，或两周内考试、还有题型没练熟 → 练习页（practice：practiceDebts 的行，带 course）
  * 6 今天上完的课有笔记没写完 → 打开那篇
  * 7 下一节课（哪天都行）→ 翻上次笔记；连下一节都没有 → 课表
  *
  * 返回 {kind, course, kicker, title, meta, action:{id, label, ...}, link:{id, label, ...}|null}。
  * action / link 的 id 由 today-view 解释成跳转。
  */
-function nowCard({now = new Date(), today, agenda = [], next = null, rooms = {}, tasks = [], exams = [], quiz = null, notes = [], lastNote = () => null, courseInfo = t => t.courseInfo || null} = {}) {
+function nowCard({now = new Date(), today, agenda = [], next = null, rooms = {}, tasks = [], exams = [], quiz = null, practice = [], notes = [], lastNote = () => null, courseInfo = t => t.courseInfo || null} = {}) {
   const courseLink = course => ({id: 'course-home', label: '课程主页', course});
   const place = slot => [slot.room, rooms[slot.room]?.address?.split(' · ').slice(1).join(' · ')].filter(Boolean).join(' · ');
   const lastLine = course => { const last = lastNote(course.id); return last ? `上次笔记 ${md(last.key)}` : '还没有笔记'; };
@@ -158,6 +161,16 @@ function nowCard({now = new Date(), today, agenda = [], next = null, rooms = {},
       action: {id: 'quiz', label: '继续自测', course}, link: {id: 'quiz-all', label: '看这周的题'}};
   };
   if (now.getDay() === 5) pickers.splice(1, 0, quizPick); else pickers.push(quizPick);
+  // 5′ 练习：只挑值得占这张卡的（有错题，或快考试了还没练熟）；只是有题型没自评，留在「还欠什么」里。
+  pickers.push(() => {
+    const row = practice.find(r => r.urgent);
+    if (!row) return null;
+    const {page} = row, soon = row.exam != null && row.exam <= PRACTICE_EXAM_DAYS;
+    return {kind: 'practice', course: row.course || null,
+      kicker: soon ? `练习 · ${row.exam === 0 ? '今天考试' : `考试还有 ${row.exam} 天`}` : `练习 · 错题 ${row.wrong}`,
+      title: page.title, meta: [row.course?.title, practiceText(page.progress)].filter(Boolean).join(' · '),
+      action: {id: 'practice', label: row.wrong ? '重做错题' : '继续练', key: page.key}, link: {id: 'practice-all', label: '全部练习'}};
+  });
   // 6 今天上完的课，笔记没写完
   pickers.push(() => {
     const ended = new Set(agenda.filter(a => a.state === 'done').map(a => a.slot.course.id));
@@ -189,8 +202,8 @@ function nowCard({now = new Date(), today, agenda = [], next = null, rooms = {},
  * 周五到周日自测提到作业后面。每行：{kind, label, course, text, pill:[文字, 语气]|null, go, ...}。
  * 语气：alert（有问题）、warm（属性）、''（中性）。
  */
-function debts({now = new Date(), today, tasks = [], exams = [], notes = [], quiz = null, weak = [], due = 0, questions = 0, courseInfo = t => t.courseInfo || null} = {}) {
-  const out = {tasks: [], exams: [], notes: [], quiz: [], recall: [], weak: [], questions: []};
+function debts({now = new Date(), today, tasks = [], exams = [], notes = [], quiz = null, practice = [], weak = [], due = 0, questions = 0, courseInfo = t => t.courseInfo || null} = {}) {
+  const out = {tasks: [], exams: [], notes: [], quiz: [], practice: [], recall: [], weak: [], questions: []};
   for (const task of tasks) {
     const d = dueDays(task, today);
     out.tasks.push({kind: 'task', label: '作业', course: courseInfo(task), task, text: task.text,
@@ -204,12 +217,18 @@ function debts({now = new Date(), today, tasks = [], exams = [], notes = [], qui
       pill: [r.label, r.status === 'missing' ? 'alert' : 'warm'], go: {id: 'note', row: r}});
   if (quiz) out.quiz.push({kind: 'quiz', label: '自测', course: null, text: `${quiz.label || '本周'} ${quiz.answered} / ${quiz.total}${quiz.courses?.[quiz.next] ? ` · 下一门 ${quiz.courses[quiz.next].title}` : ''}`,
     pill: ['继续', ''], go: {id: 'quiz', course: quiz.courses?.[quiz.next] || null}});
+  // 练习：一个练习页一行。有错题写错题，否则写几个题型待练；三天内考试标红。
+  for (const r of practice) {
+    const close = r.exam != null && r.exam <= EXAM_NOW_DAYS;
+    out.practice.push({kind: 'practice', label: '练习', course: r.course || null, text: r.page.title,
+      pill: r.wrong ? [`错题 ${r.wrong}`, close ? 'alert' : 'warm'] : [`待练 ${r.todo} 个题型`, close ? 'alert' : ''], go: {id: 'practice', key: r.page.key}});
+  }
   if (due > 0) out.recall.push({kind: 'recall', label: '复习', course: null, text: `${due} 篇到期复习`, pill: ['间隔复习', ''], go: {id: 'recall'}});
   for (const w of weak.filter(w => w.concepts.length))
     out.weak.push({kind: 'weak', label: '巩固', course: w.course, text: `${w.concepts.length} 个概念需巩固`, chips: w.concepts.slice(0, 3), pill: null, go: {id: 'map', course: w.course}});
   if (questions > 0) out.questions.push({kind: 'question', label: '疑问', course: null, text: `${questions} 个待解疑问`, pill: ['书架', ''], go: {id: 'books'}});
   const weekend = [5, 6, 0].includes(now.getDay());
-  const order = weekend ? ['tasks', 'quiz', 'exams', 'notes', 'recall', 'weak', 'questions'] : ['tasks', 'exams', 'notes', 'quiz', 'recall', 'weak', 'questions'];
+  const order = weekend ? ['tasks', 'quiz', 'exams', 'notes', 'practice', 'recall', 'weak', 'questions'] : ['tasks', 'exams', 'notes', 'quiz', 'practice', 'recall', 'weak', 'questions'];
   return order.flatMap(k => out[k]);
 }
 
@@ -236,10 +255,16 @@ function statusLine({now = new Date(), agenda = [], next = null, week = 0} = {})
   return parts.join(' · ');
 }
 
+/** 「练过 12/57 · 错题 3」：和练习页、课程主页同一种写法（practice-model.progressText 的短版）。 */
+function practiceText(pr) {
+  if (!pr) return '';
+  return [`练过 ${pr.attempted}/${pr.total}`, pr.wrong ? `错题 ${pr.wrong}` : ''].filter(Boolean).join(' · ');
+}
+
 /** 「今天」那一行：专注 N 分 · 答题 N · PDF N 页。 */
 function todayLine({focusMinutes = 0, answered = 0, pdfPages = 0} = {}) {
   return [['专注', focusMinutes, '分'], ['答题', answered, ''], ['PDF', pdfPages, '页']];
 }
 
 module.exports = {SOON_MINUTES, EXAM_NOW_DAYS, EXAM_DEBT_DAYS, TASK_DAYS, daysBetween, dayLabel, md, dueDays, dueLabel,
-  urgentTasks, quizDebt, answeredOn, unfinishedNotes, nowCard, debts, agentLine, statusLine, todayLine};
+  urgentTasks, quizDebt, practiceText, answeredOn, unfinishedNotes, nowCard, debts, agentLine, statusLine, todayLine};

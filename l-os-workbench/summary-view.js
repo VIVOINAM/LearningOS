@@ -140,7 +140,7 @@ async function renderSummaries(view) {
       else {
         abstract.classList.add('is-empty');
         el(abstract,'p','','摘要待补');
-        el(abstract,'p','os-summary-hint','在笔记属性写 summary，或在「课后总结」下写一句主线。');
+        el(abstract,'p','os-summary-hint','在笔记属性写 summary，或在「课后巩固与总结」下写一句主线。');
       }
       if(entry.topics.length) {
         const topics=el(main,'p','os-summary-topics');

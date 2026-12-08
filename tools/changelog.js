@@ -19,14 +19,26 @@
 const VERSION_HEADING = /^##\s+v?([0-9][^\s·]*)\s*(?:·\s*(\S+))?\s*$/;
 const MODULE_HEADING = /^###\s+(.+?)\s*$/;
 const BULLET = /^\s*[-*]\s+(.*)$/;
+const HISTORY_MARKER = /^<!-- study-hub-history -->[ \t]*$/m;
 
 function normalize(value) {
   return String(value || "").replace(/\r\n?/g, "\n");
 }
 
+/** Study Hub 的独立版本号不参与 L-OS 发布校验。 */
+function splitHistory(markdown) {
+  const text = normalize(markdown);
+  const marker = HISTORY_MARKER.exec(text);
+  if (!marker) return { changelog: text, history: "" };
+  return {
+    changelog: text.slice(0, marker.index),
+    history: text.slice(marker.index + marker[0].length).trim(),
+  };
+}
+
 /**
  * 解析整篇日志。
- * 返回 [{ version, date, sections: [{ module, bullets }] }]，顺序与文中一致。
+ * 返回版本号、日期、正文原始行及按模块解析的条目，顺序与文中一致。
  * 模块小节之前的条目归入 module 为 null 的一节（全产品条目）。
  */
 function releases(markdown) {
@@ -40,15 +52,16 @@ function releases(markdown) {
     return section;
   };
 
-  for (const line of normalize(markdown).split("\n")) {
+  for (const line of splitHistory(markdown).changelog.split("\n")) {
     const version = line.match(VERSION_HEADING);
     if (version) {
-      release = { version: version[1].trim(), date: (version[2] || "").trim(), sections: [] };
+      release = { version: version[1].trim(), date: (version[2] || "").trim(), body: [], sections: [] };
       section = null;
       out.push(release);
       continue;
     }
     if (!release) continue;
+    release.body.push(line);
 
     const module = line.match(MODULE_HEADING);
     if (module) {
@@ -84,4 +97,4 @@ function versions(markdown) {
   return releases(markdown).map((item) => item.version);
 }
 
-module.exports = { releases, releaseFor, versions };
+module.exports = { releases, releaseFor, versions, splitHistory };

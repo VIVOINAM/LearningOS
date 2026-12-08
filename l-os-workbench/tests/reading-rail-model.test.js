@@ -294,6 +294,20 @@ test("页码拆成徽标：只拆结尾那对括号", () => {
   assert.deepEqual(M.pageOf("(p.3)"), { title: "(p.3)", page: "" }, "整个标题就是页码时不拆空");
 });
 
+test("页码前带出处、页码是一串、后面跟备注，也拆成徽标", () => {
+  assert.deepEqual(M.pageOf("从刚体模型走向可变形连续体（板书第 1–2 页）"), { title: "从刚体模型走向可变形连续体", page: "p.1–2" });
+  assert.deepEqual(M.pageOf("1 · 非零主元只是起点（课件 47–48 页）"), { title: "1 · 非零主元只是起点", page: "p.47–48" });
+  assert.deepEqual(M.pageOf("从单个力矩到力系等效（E03 p.1–4）"), { title: "从单个力矩到力系等效（E03）", page: "p.1–4" }, "分得出是哪份材料的出处留着");
+  assert.deepEqual(M.pageOf("2.2 本课程训练什么（L01 第 2、24、28 页）"), { title: "2.2 本课程训练什么（L01）", page: "p.2、24、28" });
+  assert.deepEqual(M.pageOf("5 · 用各行平均值替换对角线（PDF 第 1–2、5–6 页）"), { title: "5 · 用各行平均值替换对角线", page: "p.1–2、5–6" });
+  assert.deepEqual(M.pageOf("例 1 · 三角形惯性积与合力位置（板书 p.2–3；力系解释为自编）"), { title: "例 1 · 三角形惯性积与合力位置（力系解释为自编）", page: "p.2–3" });
+  assert.deepEqual(M.pageOf("例 6：零主元不等于矩阵无解（往年讲义第 12 页，自编例）"), { title: "例 6：零主元不等于矩阵无解（往年讲义，自编例）", page: "p.12" });
+  assert.deepEqual(M.pageOf("情形 2：二次侧的源折到一次侧（p.5，6 bis）"), { title: "情形 2：二次侧的源折到一次侧（6 bis）", page: "p.5" });
+  assert.deepEqual(M.pageOf("习题 1：密闭容器顶部压强（题目 p.2；解答 p.2）"), { title: "习题 1：密闭容器顶部压强（题目 p.2；解答 p.2）", page: "" }, "两处页码不拆");
+  assert.deepEqual(M.pageOf("4 · 拉普拉斯项怎样出现（p.70–71 的代数补全）"), { title: "4 · 拉普拉斯项怎样出现（p.70–71 的代数补全）", page: "" }, "页码后面直接接话的不拆");
+  assert.deepEqual(M.pageOf("情况讨论（第 2 种）"), { title: "情况讨论（第 2 种）", page: "" });
+});
+
 test("手风琴：只展开读到的那条链，手动的听手动的", () => {
   const hs = [["课堂记录", 2], ["讲义", 3], ["第 1 章", 4], ["1.1", 5], ["第 2 章", 4], ["2.1", 5], ["2.1.1", 6], ["2.2", 5], ["2.2.1", 6], ["课后总结", 2]]
     .map(([heading, level], line) => ({ heading, level, line }));
@@ -362,4 +376,51 @@ test("strongRole：段首带冒号或单独成段的加粗是标签，句中和�
   assert.equal(r(true, "可变", "（labile）有两种等价说法"), "term");
   assert.equal(r(false, "杆系", "（sistema di aste）"), "term");
   assert.equal(r(false, "静定", "，必须同时满足", true), "term");
+});
+
+ test("对照只取当前题或当前小节的内容，不借其他题的图", () => {
+  const d = M.scan("# 课\n## 例 1\n**题目**：甲\n\n![](a.svg)\n\n*图 1｜甲*\n## 例 2\n**题目**：乙，参见图 1\n\n**解答**：略\n## 概念\n没有图");
+  const second = d.headings.findIndex(h => h.heading === "例 2");
+  const c = M.contrastCard(d, second);
+  assert.ok(c.items.some(i => i.kind === "text"));
+  assert.ok(!c.items.some(i => i.kind === "figure"));
+  assert.equal(M.contrastCard(d, d.headings.findIndex(h => h.heading === "概念")), null);
+});
+
+test("页内章节按可见高度选择，缺失映射时回退", () => {
+  const headings = [{line: 0}, {line: 10}, {line: 20}];
+  assert.equal(M.visibleIndex(headings, [{line: 5, height: 20}, {line: 12, height: 100}], 0), 1);
+  assert.equal(M.visibleIndex(headings, [], 2), 2);
+});
+
+test("块固定用相邻块定位，编辑原块后读取新内容，边界不明时失效", () => {
+  const before = M.scan("## 小节\n前文\n\n旧内容\n\n后文");
+  const ref = M.blockReference(before, 3, "旧内容");
+  assert.ok(ref);
+  assert.equal(M.resolveBlockReference(M.scan("## 小节\n前文\n\n新内容\n\n后文"), ref).markdown, "新内容");
+  assert.equal(M.resolveBlockReference(M.scan("## 小节\n前文已改\n\n新内容\n\n后文"), ref), null);
+});
+
+test("图号仅在图注唯一时可解析", () => {
+ const doc = M.scan("## 甲\n![](a.svg)\n\n*图 3｜原图*\n## 乙\n![](b.svg)\n\n*图 4｜辅图*");
+ assert.equal(M.figureByNumber(doc, "3").link, "a.svg");
+ assert.equal(M.figureByNumber(doc, "8"), null);
+ assert.equal(M.figureByNumber(M.scan("## 甲\n![](a.svg)\n\n*图 3｜甲*\n## 乙\n![](b.svg)\n\n*图 3｜乙*"), "3"), null);
+});
+
+test("固定选区按相邻文本定位并随编辑更新，旧内容不能唯一匹配时不迁移", () => {
+ const original = M.scan("## 标题\n前缀 旧内容 后缀");
+ const ref = M.blockReference(original, 1, "旧内容");
+ assert.equal(M.resolveBlockReference(M.scan("## 标题\n前缀 新内容 后缀"), ref).markdown, "新内容");
+ assert.ok(M.migratePin(original, { markdown: "旧内容", label: "段落", line: 1 }));
+ assert.equal(M.migratePin(M.scan("## 标题\n旧内容\n\n旧内容"), {markdown: "旧内容"}), null);
+});
+
+test("主图覆盖标记只接受本题内唯一图号", () => {
+ const doc = M.scan("## 例 1\n**题目**：已知条件\n\n<!-- 对照主图: 图 2 -->\n\n![](a.svg)\n\n*图 1｜甲*\n\n![](b.svg)\n\n*图 2｜乙*");
+ assert.equal(M.contrastCard(doc, 0).items.find(i => i.kind === "figure").markdown, "![](b.svg)");
+ const invalid = M.scan("## 例 1\n**题目**：已知条件\n\n<!-- 对照主图: 图 9 -->\n\n![](a.svg)\n\n*图 1｜甲*");
+ const card = M.contrastCard(invalid, 0);
+ assert.ok(card.referenceError);
+ assert.ok(!card.items.some(i => i.kind === "figure"));
 });

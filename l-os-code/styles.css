@@ -44,6 +44,9 @@
   user-select: none;
 }
 .cc-line:hover { background: var(--background-secondary); }
+/* 链接带 #L行 跳过来的那几行：淡底 + 左边一道强调色，和练习页里代码题的当前行一个样。 */
+.cc-line.is-target { background: color-mix(in srgb, var(--interactive-accent) 14%, transparent); box-shadow: inset 3px 0 0 var(--interactive-accent); }
+.cc-line.is-target::before { color: var(--interactive-accent); font-weight: 700; }
 
 /* 折行时续行缩到这一行代码的起点再往里 2 列，而不是退回行首——
  * 嵌套三层的长 fprintf 折下来仍然看得出属于哪一层。 */

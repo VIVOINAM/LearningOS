@@ -10,7 +10,7 @@
  * 截图写到仓库旁边的 workbench-checks/reading-rail（和 smoke-visual、check-note-pages 同一个上级目录）。
  */
 const fs = require("node:fs"), path = require("node:path"), assert = require("node:assert/strict");
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || "C:/Users/longf/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright");
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const root = path.resolve(__dirname, ".."), out = path.resolve(root, "../../workbench-checks/reading-rail");
 fs.mkdirSync(out, { recursive: true });
 

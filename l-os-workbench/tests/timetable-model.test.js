@@ -148,6 +148,36 @@ test("hidden_courses：不画、不算冲突，但官方行照样解析、学期
   assert.equal(block.meta.semester, "1");
 });
 
+test("全天停课：课表、今日课程与下一节一起跳过，其他周的同一时段照常", () => {
+  const original = m.parseTimetable(NOTE);
+  for (const field of ['cancelled_dates: ["2026-09-21"]', 'cancelled_dates:\n  - "2026-09-21"']) {
+    const t = m.parseTimetable(NOTE.replace("semester: 1\n", `semester: 1\n${field}\n`));
+    assert.equal(t.slots.length, original.slots.length, "保留每周时段与官方起止日期");
+    assert.equal(t.semesterEnd, original.semesterEnd);
+    const monday = t.slots.find(s => s.day === 1);
+    assert.equal(m.activeOn(monday, "2026-09-21"), false);
+    assert.equal(m.activeOn(monday, at(21)), false);
+    assert.equal(m.activeOn(monday, "2026-09-14"), true);
+    assert.equal(m.activeOn(monday, "2026-09-28"), true);
+    assert.deepEqual(m.todayAgenda(t.slots, at(21)), []);
+    assert.equal(m.weekView(t.slots, at(21)).days[0].items.length, 0);
+    assert.equal(m.nextClass(t.slots, at(20)).key, "2026-09-22");
+  }
+});
+
+test("单门课停课：只跳过指定课次，与全天停课叠加，今日、周视图和下一节一致", () => {
+  for (const field of ['cancelled_classes: ["2026-09-21/057274"]', 'cancelled_classes:\n  - "2026-09-21/057274"']) {
+    const t = m.parseTimetable(NOTE.replace("semester: 1\n", `semester: 1\n${field}\ncancelled_dates: ["2026-09-28"]\n`));
+    const statics = t.slots.find(s => s.course.id === '057274');
+    assert.equal(m.activeOn(statics, '2026-09-21'), false);
+    assert.equal(m.activeOn(statics, '2026-09-14'), true);
+    assert.deepEqual(m.todayAgenda(t.slots, at(21)).map(a => a.slot.course.id), ['082919', '089257']);
+    assert.deepEqual(m.weekView(t.slots, at(21)).days[0].items.map(a => a.slot.course.id), ['082919', '089257']);
+    assert.equal(m.nextClass(t.slots, at(20)).slot.course.id, '082919');
+    assert.deepEqual(m.todayAgenda(t.slots, at(28)), []);
+  }
+});
+
 test("配色按课程代码定，表格换行序不换颜色", () => {
   const t = m.parseTimetable(NOTE);
   const a = m.palette(t.slots), b = m.palette([...t.slots].reverse());

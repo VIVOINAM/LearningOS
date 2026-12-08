@@ -7,8 +7,8 @@
  * 离开那一页，这条路就作废。只记一层，不做返回栈：从今日页进课程主页、再从课程主页进地图，
  * 地图上回的是课程主页。
  *
- * back：{from:'courses', course, title}（回课程主页）、{from:'today', title:'今日'}（回今日页），
- * 或 {from:'outcomes', course, title}（回学习进展，停在那门课；course 为空回总览）。
+ * back：{from:'courses', course, title}（回课程主页；course 为空回学习的总览）、{from:'today', title:'今日'}（回今日页）、
+ * {from:'outcomes', course, title}（回学习进展，停在那门课；course 为空回总览），或 {from:'books', course, title}（回书架）。
  */
 const TV = require('./task-view');
 
@@ -16,6 +16,8 @@ const TODAY = {from: 'today', title: '今日'};
 const fromCourse = c => ({from: 'courses', course: c.id, title: c.title});
 /** 从学习进展跳出去：回来时停在那门课（或总览）。 */
 const fromProgress = c => ({from: 'outcomes', course: c?.id || '', title: '学习进展'});
+/** 从书架跳出去（7.11.0 右上角的「知识地图 ›」）：回书架，停在那门课。 */
+const fromShelf = c => ({from: 'books', course: c?.id || '', title: '书架'});
 
 async function go(view, tab, back, prep) {
   prep?.();
@@ -27,6 +29,12 @@ const toMap = (view, c, key = '', back = fromCourse(c)) => go(view, 'knowledge',
 const toOutcomes = (view, c, back = fromCourse(c)) => go(view, 'outcomes', back, () => { view.outcomeState = {...(view.outcomeState || {}), course: c.id, path: ''}; });
 /** c 为空：落在这一周的总表。 */
 const toQuiz = (view, c, week, back = c ? fromCourse(c) : TODAY) => go(view, 'quiz', back, () => { view.quizState = {week, course: c?.id || '', redo: null}; });
+/** 练习页（7.8.0）。key 为空：停在上次看的那一页。 */
+const toPractice = (view, key, back = TODAY) => go(view, 'practice', back, () => {
+  const p = view.plugin, last = view.practiceState?.key || p.data.practiceKey || '';
+  view.practiceState = {key: key || last, mobileDetail: !!key};
+  if (key) p.data.practiceKey = key;
+});
 /** c 为空：落在「全部」，只打开那张卡。 */
 function toActions(view, c, task = null, back = c ? fromCourse(c) : TODAY) {
   return go(view, 'tasks', back, () => {
@@ -76,4 +84,4 @@ function fitBlocks(view, scroller, cleanup = 'learnCleanup') {
   }
 }
 
-module.exports = {TODAY, fromCourse, fromProgress, go, toSummaries, toMap, toOutcomes, toQuiz, toActions, toCourse, toTab, fitBlocks};
+module.exports = {TODAY, fromCourse, fromProgress, fromShelf, go, toSummaries, toMap, toOutcomes, toQuiz, toPractice, toActions, toCourse, toTab, fitBlocks};

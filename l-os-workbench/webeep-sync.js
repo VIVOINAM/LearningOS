@@ -12,6 +12,8 @@
 const DIR = '课程文件/.webeep';
 const SCRIPT = `${DIR}/sync.py`;
 const RECORD = '课程文件/WeBeep 同步记录.md';
+const README = `${DIR}/README.md`;
+const BOOKMARK_HTML = `${DIR}/安装书签.html`;
 // 开了 Edge 却一直不点书签：半小时后自己停，别让接收端一直占着端口。
 const GIVE_UP_MS = 30 * 60 * 1000;
 
@@ -38,6 +40,64 @@ function parseRecord(text) {
 async function readRecord(app) {
   if (!(await app.vault.adapter.exists(RECORD).catch(() => false))) return null;
   return parseRecord(await app.vault.adapter.read(RECORD));
+}
+
+async function readReadme(app) {
+  if (!(await app?.vault?.adapter?.exists?.(README).catch(() => false))) return '';
+  return await app.vault.adapter.read(README);
+}
+
+/** 把最近一次同步记录压成首页芯片文字、完整详情与语义色。 */
+function formatRecordSummary(record, todayKey = '') {
+  if (!record || !record.key) return null;
+  const md = `${Number(record.key.slice(5, 7))}/${Number(record.key.slice(8, 10))}`;
+  const isToday = !!todayKey && record.key === todayKey;
+  const when = `${isToday ? '今天' : md} ${record.time || ''}`.trim();
+  const items = String(record.summary || '')
+    .split('，')
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (record.announcements) items.push(`公告 ${record.announcements}`);
+  const what = items.join(' · ') || '已同步';
+  const compactWhen = isToday ? `今天 ${record.time || ''}`.trim() : md;
+  let compactWhat;
+  if (record.summary === '没有新文件' && !record.announcements) {
+    compactWhat = '无新增';
+  } else {
+    const primary = items.filter(s => !s.startsWith('新增（原名）'));
+    const picked = (primary.length ? primary : items).slice(0, 2);
+    if (record.announcements && !picked.some(s => s.startsWith('公告 '))) {
+      picked[picked.length >= 2 ? 1 : picked.length] = `公告 ${record.announcements}`;
+    }
+    compactWhat = picked.join(' · ') || '已同步';
+  }
+  const tone =
+    record.announcements > 0 || /待整理|失败/.test(record.summary || '')
+      ? 'is-warm'
+      : /新增|更新/.test(record.summary || '')
+        ? 'is-info'
+        : 'is-done';
+  return {
+    when,
+    what,
+    compact: `WeBeep ${compactWhen} · ${compactWhat}`,
+    detail: `${when} · ${what}`,
+    tone,
+  };
+}
+
+/** 在系统资源管理器或默认程序里打开库内的 .webeep 目录或配套文件。 */
+async function openInSystem(app, relativePath) {
+  const {resolve, relative, isAbsolute} = require('node:path');
+  const {shell} = require('electron');
+  const base = app?.vault?.adapter?.getBasePath?.();
+  if (!base) throw Error('当前设备无法打开本地路径');
+  const root = resolve(base), target = resolve(root, relativePath);
+  const inside = relative(root, target);
+  if (!inside || inside.startsWith('..') || isAbsolute(inside)) throw Error('目标路径超出当前库范围');
+  if (!(await app.vault.adapter.exists(relativePath).catch(() => false))) throw Error(`找不到 ${relativePath}`);
+  const error = await shell.openPath(target);
+  if (error) throw Error(`无法打开：${error}`);
 }
 
 /** sync.py 退出时打印的「完成： {"新增": 2, …}」→「新增 2，公告 1」。 */
@@ -94,4 +154,8 @@ function toggle(plugin, {notice, onDone}) {
   notice('已打开 Edge：登录 WeBeep 后点收藏夹栏的「WeBeep 同步」书签。再点一次按钮可停止。', 10000);
 }
 
-module.exports = {SCRIPT, RECORD, available, parseRecord, readRecord, summaryOf, toggle, stop, running, onChange};
+module.exports = {
+  DIR, SCRIPT, RECORD, README, BOOKMARK_HTML,
+  available, parseRecord, readRecord, readReadme, formatRecordSummary, summaryOf,
+  toggle, stop, running, onChange, openInSystem,
+};

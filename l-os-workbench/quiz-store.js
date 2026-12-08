@@ -10,6 +10,12 @@ const Mastery=require('./mastery');
 const KStore=require('./knowledge-store');
 const {ensureFile}=require('../shared/vault-utils');
 
+/**
+ * 7.8.0 起周五自测收起（练习页接替）：关掉时今日页、学习页、学习进展都不读题库，「本周还没出题」也不提。
+ * 代码、题库和作答文件都留着，改回 true 并把 console-view 的 NAV 那一行换回来就恢复。
+ */
+const ENABLED=false;
+
 /** 库里有哪些周的题库，新的在前。 */
 const quizWeeks=files=>files.filter(f=>Q.isQuizPath(f.path)).map(f=>f.basename).sort().reverse();
 
@@ -59,4 +65,4 @@ async function gradeCourse(plugin,week,block,latest){
   await mutateAnswers(plugin,week,d=>({...d,graded:{...d.graded,[block.course]:graded}}));
   return graded;
 }
-module.exports={quizWeeks,loadQuiz,readAnswers,recordAttempt,gradeCourse,parseAnswers,serialize};
+module.exports={ENABLED,quizWeeks,loadQuiz,readAnswers,recordAttempt,gradeCourse,parseAnswers,serialize};

@@ -13,14 +13,16 @@ const TV = require('./task-view');
 const {dueState} = require('./due');
 const {dayKey} = require('./console-model');
 const M = require('./course-home-model');
-const {fitBlocks, toSummaries, toMap, toOutcomes, toQuiz, toActions} = require('./page-links');
+const {fitBlocks, fromCourse, fromShelf, toSummaries, toMap, toOutcomes, toQuiz, toPractice, toActions} = require('./page-links');
+const PS = require('./practice-store');
+const PM = require('./practice-model');
 const MD = require('../l-os-study/core/markdown-render');
 
 /**
  * 学习页（学习页重构方案）：两个分段。
  *
  * - 课程：左边列表栏（总览 · 本学期的课 · 下学期），右边是总览，或一门课的课程主页。
- *   课程主页把这门课散在别处的东西各切一块：课堂笔记、知识掌握、自测、作业、资料。
+ *   课程主页把这门课散在别处的东西各切一块：课堂笔记、知识掌握、练习（7.8.0 前是周五自测）、作业、资料。
  *   每一块都点得进对应的深层页面，那边页头有「← 课名」一步回来（console-view 的 courseReturn）。
  * - 书架：同一个列表栏；选一门课显示它的资料索引 md（课件、脚本、录播链接点了就开），总览是待解疑问、最近读过、其余 PDF。
  *
@@ -44,7 +46,7 @@ async function loadKnowledge(view) {
   const {graphs} = await KStore.loadGraphs(p, files);
   let records = [];
   try { records = (await KStore.readMastery(p)).records || []; } catch (error) { console.error(error); }
-  const week = QStore.quizWeeks(files)[0] || '';
+  const week = QStore.ENABLED ? QStore.quizWeeks(files)[0] || '' : '';
   let quiz = null, answers = null;
   if (week) {
     try {
@@ -85,13 +87,15 @@ async function prepareLearn(view) {
   const notes = view.snapshot.files.filter(isSummaryNote);
   const wanted = st.course ? M.courseNotes(notes, st.course).slice(0, NOTE_MAX) : catalog.map(c => M.courseNotes(notes, c.id)[0]).filter(Boolean);
   const states = new Map(await Promise.all(wanted.map(async n => [n.path, await noteState(view, n.file)])));
-  return {knowledge, notes, states, signature: learnSignature(view, states)};
+  let practice = {pages: [], days: {}};
+  try { practice = await PS.loadPractice(p); } catch (error) { console.error(error); }
+  return {knowledge, notes, states, practice, signature: learnSignature(view, states, practice)};
 }
 
-function learnSignature(view, states) {
+function learnSignature(view, states, practice = {pages: []}) {
   const p = view.plugin, s = view.snapshot, catalog = p.courseCatalog?.() || [];
   const courseOf = t => p.courseIdFor?.(t) || '';
-  const watched = f => isSummaryNote(f) || f.path.startsWith('03 知识库/知识地图/') || f.path.startsWith('03 知识库/周五自测/');
+  const watched = f => isSummaryNote(f) || f.path.startsWith('03 知识库/知识地图/') || f.path.startsWith('03 知识库/周五自测/') || f.path.startsWith(`${PM.DIR}/`);
   const pdfs = s.files.filter(f => f.extension === 'pdf');
   const records = Object.entries(p.study?.data?.records || {}).map(([path, r]) => [path, r?.updatedAt || 0, (r?.annotations || []).filter(a => a.kind === 'question' && !a.resolved).length]);
   return JSON.stringify([
@@ -101,6 +105,7 @@ function learnSignature(view, states) {
     [...states],
     (s.allTasks || []).filter(t => courseOf(t) || t.course).map(t => [t.id || `${t.path}:${t.index}`, t.text, t.done, t.deleted, t.due, t.priority, courseOf(t) || t.course]),
     records, pdfs.length, pdfs.reduce((n, f) => n + f.path.length, 0),
+    practice.pages.map(x => [x.key, x.course, x.mtime, x.title]),
   ]);
 }
 
@@ -131,11 +136,23 @@ function renderLearn(view, learn) {
     btn(tools, '课程笔记 ↗', () => p.openCourse(course), 'os-quiet');
     btn(tools, '设置', () => p.configureCourse(course), 'os-quiet');
   }
+  mapButton(view, tools, course, fromCourse(course || OVERVIEW));
 
   const scroller = el(main, 'div', `os-learn-scroll${course ? ' is-home' : ''}`); scroller.dataset.scroll = `learn-${st.course || 'overview'}`; scroller.tabIndex = 0;
   if (course) renderCourseHome(view, scroller, {course, ctx, learn, slots});
   else renderOverview(view, scroller, {current, later, ctx, learn, slots, choose});
   fitBlocks(view, scroller);
+}
+
+/** 学习的总览（没选课）：知识地图从这里进去，回来落在总览。 */
+const OVERVIEW = {id: '', title: '学习'};
+/**
+ * 知识地图的入口（7.11.0 并进学习，不再占侧栏）：课程、书架的页头右端各一个，选着哪门课就打开哪门课的地图，
+ * 总览打开全部课程。地图是学习底下的二级页，页头「← 学习 / 课名 / 书架」回到点它的地方。
+ */
+function mapButton(view, tools, course, back) {
+  const b = btn(tools, '知识地图 ›', () => toMap(view, course || OVERVIEW, '', back), 'os-quiet os-learn-map');
+  b.title = course ? `打开「${course.title}」的知识地图` : '打开全部课程的知识地图';
 }
 
 /**
@@ -191,7 +208,7 @@ function renderOverview(view, root, {current, later, ctx, learn, slots, choose})
   const p = view.plugin, {notes, states} = learn, data = learn.knowledge, tasks = view.snapshot.allTasks || [];
   const table = el(root, 'div', 'os-learn-table'); table.setAttribute('role', 'list');
   const head = el(table, 'div', 'os-learn-thead'); head.setAttribute('aria-hidden', 'true');
-  for (const h of ['课程', '下次课', '最近笔记', '掌握度', '自测', '作业', '考试']) el(head, 'span', '', h);
+  for (const h of ['课程', '下次课', '最近笔记', '掌握度', QStore.ENABLED ? '自测' : '练习', '作业', '考试']) el(head, 'span', '', h);
   for (const c of current) {
     const latest = M.courseNotes(notes, c.id)[0], note = latest ? states.get(latest.path) : null;
     const color = ctx.colorOf(c.id), state = p.courseStateFor?.(c) || {};
@@ -217,8 +234,17 @@ function renderOverview(view, root, {current, later, ctx, learn, slots, choose})
       if (mastery.counts.review) el(masteryCell, 'span', 'os-learn-weak', `需巩固 ${mastery.counts.review}`);
     } else masteryCell.textContent = latest ? '未整理' : '—';
 
-    const block = data.quiz?.courses?.find(b => b.course === c.id), quiz = M.quizProgress(block, data.answers);
-    cell('自测', quiz ? '' : 'is-none').textContent = quiz ? (quiz.done ? `${quiz.correct}/${quiz.scored} 对` : `${quiz.answered}/${quiz.total}`) : '—';
+    if (QStore.ENABLED) {
+      const block = data.quiz?.courses?.find(b => b.course === c.id), quiz = M.quizProgress(block, data.answers);
+      cell('自测', quiz ? '' : 'is-none').textContent = quiz ? (quiz.done ? `${quiz.correct}/${quiz.scored} 对` : `${quiz.answered}/${quiz.total}`) : '—';
+    } else {
+      // 练习：这门课几个练习页加起来练过几题。没报过进度的页面不算（写「—」）。
+      const mine = learn.practice.pages.filter(x => x.course === c.id && x.progress);
+      const sum = k => mine.reduce((n, x) => n + x.progress[k], 0);
+      const pc = cell('练习', mine.length ? '' : 'is-none');
+      pc.textContent = mine.length ? `${sum('attempted')}/${sum('total')}` : '—';
+      if (mine.length) pc.title = mine.map(x => `${x.title}：${PM.progressText(x.progress)}`).join('\n');
+    }
 
     const open = M.courseTasks(tasks, c.id, ctx.courseOf);
     const taskCell = cell('作业', open.length ? '' : 'is-none');
@@ -241,6 +267,27 @@ function masteryBar(parent, mastery) {
   bar.setAttribute('aria-label', `能应用 ${applied} 个，已理解 ${understood} 个，需巩固 ${review} 个，待自评 ${unknown} 个`);
   for (const id of ['applied', 'understood', 'review', 'unknown']) if (mastery.counts[id]) el(bar, 'i', `is-${id}`).style.flexGrow = String(mastery.counts[id]);
   return bar;
+}
+
+/** 练习块：这门课的练习页一页一行——标题、进度条、练过几题和自评。点一行进练习页，页头出「← 课名」。 */
+function renderPracticeBlock(view, grid, c, pages) {
+  const box = block(grid, '练习', [['练习页 →', () => toPractice(view, '', fromCourse(c))]], 'is-practice');
+  if (!pages.length) {
+    el(box.body, 'p', 'os-learn-empty', '还没有这门课的练习页');
+    el(box.body, 'p', 'os-learn-hint', `互动 HTML 定稿放进「项目/${c.id} …/成品/」，这里就会出现。`);
+    return;
+  }
+  for (const page of pages) {
+    const row = itemOf(el(box.body, 'button', 'os-learn-practice')); row.type = 'button';
+    row.setAttribute('aria-label', `打开练习：${page.title}`);
+    row.addEventListener('click', () => toPractice(view, page.key, fromCourse(c)).catch(e => new Notice(e.message)));
+    el(row, 'strong', 'os-learn-quiz', page.title);
+    const pr = page.progress;
+    if (!pr) { el(row, 'span', 'os-learn-practice-meta', '还没有进度'); continue; }
+    const bar = el(row, 'span', 'os-quiz-progress'); el(bar, 'i').style.width = `${Math.round(pr.attempted / Math.max(1, pr.total) * 100)}%`;
+    const rated = ['solid', 'ok', 'learn'].filter(k => pr.levels[k]).map(k => `${PM.LEVEL_LABEL[k]} ${pr.levels[k]}`);
+    el(row, 'span', 'os-learn-practice-meta', [PM.progressText(pr, {short: true}), ...rated].join(' · '));
+  }
 }
 
 /** 一块：块头（标题 + 右边几个链接）和内容区。内容区带 data-fit，一屏布局里按高度收行。 */
@@ -337,7 +384,10 @@ function renderCourseHome(view, root, {course: c, ctx, learn, slots}) {
     el(mapBlock.body, 'p', 'os-learn-hint', notes.length ? '等 agent 把课堂笔记整理进 03 知识库/知识地图。' : '有课堂笔记之后，agent 会把它整理成概念图谱。');
   }
 
+  // ---- 练习（7.8.0 接过周五自测这一块）----
+  if (!QStore.ENABLED) renderPracticeBlock(view, grid, c, learn.practice.pages.filter(x => x.course === c.id));
   // ---- 自测 ----
+  else {
   const quizBlock = block(grid, '周五自测', [['周五自测 →', () => toQuiz(view, c, '')]], 'is-quiz');
   const quizCourse = data.quiz?.courses?.find(b => b.course === c.id), quiz = M.quizProgress(quizCourse, data.answers);
   if (quiz) {
@@ -348,6 +398,7 @@ function renderCourseHome(view, root, {course: c, ctx, learn, slots}) {
   } else {
     el(quizBlock.body, 'p', 'os-learn-empty', data.week ? `${data.week} 没有这门课的题` : '还没有出过题');
     el(quizBlock.body, 'p', 'os-learn-hint', graph ? '周五总结完本周笔记后，让 agent 出题。' : '先有概念图谱，才能按概念出题。');
+  }
   }
 
   // ---- 作业 ----
@@ -549,6 +600,7 @@ async function renderShelf(view) {
     if (index) btn(tools, '编辑索引 ↗', () => p.open(index.path), 'os-quiet').title = '在 Obsidian 里打开这篇资料索引';
     if (folders.length && p.openCourseFolder) btn(tools, '资源管理器 ↗', () => p.openCourseFolder(course), 'os-quiet');
   }
+  mapButton(view, tools, course, fromShelf(course));
   const scroller = el(main, 'div', 'os-learn-scroll os-shelf-scroll'); scroller.dataset.scroll = `shelf-${st.course || 'overview'}`; scroller.tabIndex = 0;
 
   let owner = null;

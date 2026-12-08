@@ -275,3 +275,94 @@ test('activeWidgets：开着但没内容的挂件不占位置', () => {
   data.weather.lat = 45.46; data.weather.lon = 9.19;
   assert.deepEqual(core.activeWidgets(data), ['clock','countdown','weather','quote'], '顺序按 order，不按 KINDS');
 });
+
+test('双语每日一言：解析多源在线接口与自定义双语行', () => {
+  const sb = core.quoteFromShanbay({ content: 'Stay curious.', translation: '保持好奇。', author: 'Anon', assign_date: '2026-12-08' }, 100);
+  assert.deepEqual(sb, { en: 'Stay curious.', zh: '保持好奇。', author: 'Anon', source: 'shanbay', date: '2026-12-08', fetchedAt: 100 });
+
+  const ic = core.quoteFromIciba({ content: 'Heavy snow arrives.', note: '大雪到来。', dateline: '2026-12-07' }, 200);
+  assert.equal(ic.en, 'Heavy snow arrives.');
+  assert.equal(ic.zh, '大雪到来。');
+  assert.equal(ic.source, 'iciba');
+
+  const hk = core.quoteFromHitokoto({ hitokoto: '生活不能等待别人来安排。', from: '平凡的世界', from_who: '路遥' }, 300);
+  assert.equal(hk.zh, '生活不能等待别人来安排。');
+  assert.equal(hk.author, '路遥 ·《平凡的世界》');
+  assert.equal(hk.source, 'hitokoto');
+
+  const dj = core.quoteFromDummyJson({ quote: 'Clarity precedes mastery.', author: 'Robin Sharma' }, 400);
+  assert.equal(dj.en, 'Clarity precedes mastery.');
+  assert.equal(dj.author, 'Robin Sharma');
+
+  const zq = core.quoteFromZenQuotes([{ q: 'Simplicity is key.', a: 'Bruce Lee' }], 500);
+  assert.equal(zq.en, 'Simplicity is key.');
+  assert.equal(core.quoteFromZenQuotes([{ q: 'Too many requests. Obtain an auth key' }]), null);
+
+  assert.equal(core.translationFromMyMemory({ responseData: { translatedText: '清晰先于精通。' } }, 'Clarity precedes mastery.'), '清晰先于精通。');
+  assert.equal(core.translationFromMyMemory({ responseData: { translatedText: 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS' } }, 'Hi'), '');
+  assert.equal(core.translationFromMyMemory({ responseData: { translatedText: 'Hello' } }, 'Hello'), '');
+
+  const customBi = core.parseCustomQuoteLine('Stay hungry, stay foolish. | 求知若饥，虚心若愚。——Steve Jobs');
+  assert.equal(customBi.en, 'Stay hungry, stay foolish.');
+  assert.equal(customBi.zh, '求知若饥，虚心若愚。');
+  assert.equal(customBi.author, 'Steve Jobs');
+
+  const merged = core.mergeQuoteCache([sb], [ic, sb], 30);
+  assert.equal(merged.length, 2, '重复语录应去重');
+  assert.equal(merged[0].source, 'iciba', '新抓取的应排在前面');
+});
+
+test('双语每日一言：双语对照 / 中英轮替 / 单语模式格式化', () => {
+  const enOrigin = { en: 'Chance favors the prepared mind.', zh: '机遇偏爱有准备的头脑。', author: 'Louis Pasteur', source: 'shanbay' };
+  const bi = core.formatQuoteDisplay(enOrigin, { displayMode: 'bilingual' });
+  assert.equal(bi.primary, 'Chance favors the prepared mind.');
+  assert.match(bi.secondary, /机遇偏爱有准备的头脑。.*Louis Pasteur/);
+  assert.equal(bi.activeLang, 'bi');
+
+  const zhOrigin = { en: 'Life requires effort.', zh: '生活需要奋斗。', author: '路遥', source: 'hitokoto' };
+  const biZh = core.formatQuoteDisplay(zhOrigin, { displayMode: 'bilingual' });
+  assert.match(biZh.primary, /生活需要奋斗。.*路遥/);
+  assert.equal(biZh.secondary, 'Life requires effort.');
+
+  const alt0 = core.formatQuoteDisplay(enOrigin, { displayMode: 'alternate', turn: 0 });
+  const alt1 = core.formatQuoteDisplay(enOrigin, { displayMode: 'alternate', turn: 1 });
+  assert.equal(alt0.activeLang, 'en');
+  assert.equal(alt0.secondary, '');
+  assert.equal(alt1.activeLang, 'zh');
+  assert.equal(alt1.secondary, '');
+
+  const onlyZh = core.formatQuoteDisplay(enOrigin, { displayMode: 'zh' });
+  const onlyEn = core.formatQuoteDisplay(enOrigin, { displayMode: 'en' });
+  assert.equal(onlyZh.activeLang, 'zh');
+  assert.equal(onlyEn.activeLang, 'en');
+});
+
+test('normalize：新增壁纸模糊、全主题壁纸、联网双语与首页偏好并兼容旧数据', () => {
+  const fresh = core.normalize(null);
+  assert.equal(fresh.quote.online, true);
+  assert.equal(fresh.quote.displayMode, 'bilingual');
+  assert.equal(fresh.quote.source, 'auto');
+  assert.equal(fresh.quote.autoRotateMinutes, 30);
+  assert.equal(fresh.wallpaper.blurPx, 28);
+  assert.equal(fresh.wallpaper.allAesthetics, false);
+  assert.equal(fresh.weather.showCondition, true);
+  assert.equal(fresh.home.showGreeting, true);
+  assert.equal(fresh.home.heatWeeks, 16);
+  assert.equal(fresh.home.courseLimit, 4);
+
+  const custom = core.normalize({
+    quote: { online: false, displayMode: 'alternate', source: 'mixed', autoRotateMinutes: 15 },
+    wallpaper: { blurPx: 99, allAesthetics: true },
+    home: { heatWeeks: 20, courseLimit: 8, defaultArchiveTab: 'books', activeGoalMinutes: 300 },
+  });
+  assert.equal(custom.quote.online, false);
+  assert.equal(custom.quote.displayMode, 'alternate');
+  assert.equal(custom.quote.source, 'mixed');
+  assert.equal(custom.quote.autoRotateMinutes, 15);
+  assert.equal(custom.wallpaper.blurPx, 40, '模糊像素上限 40');
+  assert.equal(custom.wallpaper.allAesthetics, true);
+  assert.equal(custom.home.heatWeeks, 20);
+  assert.equal(custom.home.courseLimit, 8);
+  assert.equal(custom.home.defaultArchiveTab, 'books');
+  assert.equal(custom.home.activeGoalMinutes, 300);
+});
